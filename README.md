@@ -1,71 +1,86 @@
-# FinanZas Backend (API)
+# FinanZas Backend
 
-Este é o backend da aplicação de gerenciamento financeiro "FinanZas". Construído com Spring Boot, ele fornece uma API REST para gerenciar as entradas e saídas de dados, que são persistidos em um banco de dados PostgreSQL.
+REST API for **FinanZas**, a personal finance manager that tracks income and expenses. Built with Java and Spring Boot, it persists data in PostgreSQL and serves the [FinanZas frontend](https://github.com/dimitrimonteiro/finanZas-frontend), a React dashboard.
 
-## 🛠️ Tecnologias Utilizadas
+## Tech stack
 
 - **Java 17**
-- **Spring Boot 3.5.5**: Framework para construção da aplicação.
-- **Spring Data JPA**: Para a camada de persistência e comunicação com o banco de dados.
-- **PostgreSQL**: Banco de dados relacional para armazenar os dados da aplicação.
-- **Lombok**: Para reduzir o código boilerplate nas classes de modelo (getters, setters, etc.).
-- **Maven**: Gerenciador de dependências.
+- **Spring Boot 3.5.5** — application framework
+- **Spring Data JPA** — persistence layer
+- **PostgreSQL** — relational database
+- **Lombok** — boilerplate reduction
+- **Maven** — build and dependency management
+- **Docker** — container image (`Dockerfile` included)
 
-## 🚀 Endpoints da API
+## API endpoints
 
-A API expõe os seguintes endpoints REST para gerenciar os dados de entradas e saídas:
+Income (`entradas`) and expenses (`saidas`) expose the same CRUD operations:
 
-### Entradas
-- `GET /api/entradas`: Lista todas as entradas.
-- `GET /api/entradas/{id}`: Busca uma entrada por ID.
-- `POST /api/entradas`: Adiciona uma nova entrada.
-- `PUT /api/entradas/{id}`: Atualiza uma entrada existente.
-- `DELETE /api/entradas/{id}`: Exclui uma entrada por ID.
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/entradas` | List all income entries |
+| `GET` | `/api/entradas/{id}` | Get an income entry by ID |
+| `POST` | `/api/entradas` | Create an income entry |
+| `PUT` | `/api/entradas/{id}` | Update an income entry |
+| `DELETE` | `/api/entradas/{id}` | Delete an income entry |
+| `GET` | `/api/saidas` | List all expense entries |
+| `GET` | `/api/saidas/{id}` | Get an expense entry by ID |
+| `POST` | `/api/saidas` | Create an expense entry |
+| `PUT` | `/api/saidas/{id}` | Update an expense entry |
+| `DELETE` | `/api/saidas/{id}` | Delete an expense entry |
 
-### Saídas
-- `GET /api/saidas`: Lista todas as saídas.
-- `GET /api/saidas/{id}`: Busca uma saída por ID.
-- `POST /api/saidas`: Adiciona uma nova saída.
-- `PUT /api/saidas/{id}`: Atualiza uma saída existente.
-- `DELETE /api/saidas/{id}`: Exclui uma saída por ID.
+## Getting started
 
-## ⚙️ Configuração do Projeto
+### Prerequisites
 
-### Pré-requisitos
-Certifique-se de ter o **JDK 17** e o **PostgreSQL** instalados em sua máquina.
+- JDK 17
+- PostgreSQL
 
-### Banco de Dados
-O backend está configurado para se conectar a um banco de dados PostgreSQL. As tabelas serão criadas automaticamente pelo Hibernate ao iniciar a aplicação.
+### Database setup
 
-1.  **Crie o banco de dados:**
-    ```bash
-    psql -U postgres
-    CREATE DATABASE finanzas;
-    \q
-    ```
+Create the database:
 
-2.  **Ajuste as credenciais:**
-    Verifique se as credenciais no arquivo `src/main/resources/application.properties` estão corretas:
-    ```properties
-    spring.datasource.url=jdbc:postgresql://localhost:5432/finanzas
-    spring.datasource.username=postgres
-    spring.datasource.password=123456
-    spring.datasource.driver-class-name=org.postgresql.Driver
-    spring.jpa.hibernate.ddl-auto=update
-    spring.jpa.show-sql=true
-    ```
-    *Substitua `postgres` e `123456` pelas suas credenciais, se necessário.*
+```bash
+psql -U postgres
+CREATE DATABASE finanzas;
+\q
+```
 
-### CORS
-A aplicação está configurada para permitir requisições do frontend em `http://localhost:3000`. Essa configuração está no arquivo `CorsConfig.java` e garante que as comunicações entre frontend e backend não sejam bloqueadas pelo navegador.
+Then set your credentials in `src/main/resources/application.properties`:
 
-## ▶️ Como Executar a Aplicação
+```properties
+spring.datasource.url=jdbc:postgresql://localhost:5432/finanzas
+spring.datasource.username=<your-username>
+spring.datasource.password=<your-password>
+spring.datasource.driver-class-name=org.postgresql.Driver
+spring.jpa.hibernate.ddl-auto=update
+spring.jpa.show-sql=true
+```
 
-1.  **Navegue até o diretório raiz do backend.**
-2.  **Inicie a aplicação Spring Boot:**
-    ```bash
-    ./mvnw spring-boot:run
-    ```
-    A aplicação será iniciada na porta `8080`.
+Tables are created automatically by Hibernate on startup.
 
-Você pode testar os endpoints usando ferramentas como o Insomnia ou Postman antes de se conectar com o frontend.
+### Run
+
+```bash
+git clone https://github.com/dimitrimonteiro/finanZas-backend.git
+cd finanZas-backend
+./mvnw spring-boot:run
+```
+
+The API starts on port `8080`. CORS is configured in `CorsConfig.java` to accept requests from the frontend at `http://localhost:3000`. You can exercise the endpoints with Postman or Insomnia before connecting the frontend.
+
+## Roadmap
+
+- Authentication and multi-user support
+- Automated tests (unit and integration with Testcontainers)
+- API documentation with OpenAPI/Swagger
+- CI pipeline with GitHub Actions
+
+## Related repositories
+
+- [FinanZas Frontend](https://github.com/dimitrimonteiro/finanZas-frontend) — React dashboard
+- [FinanZas WhatsApp Bot](https://github.com/dimitrimonteiro/finanZas-bot-whatsapp) — WhatsApp integration
+
+---
+
+Built by [Dimitri Monteiro](https://github.com/dimitrimonteiro).
