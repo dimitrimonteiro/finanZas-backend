@@ -1,6 +1,7 @@
 package com.finanzas.finanzas.repository;
 
 import com.finanzas.finanzas.model.Saida;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
@@ -12,6 +13,9 @@ import java.util.Optional;
 @Repository
 public interface SaidaRepository extends JpaRepository<Saida, Long> {
     List<Saida> findByUserId(String userId);
+
+    /** Paged variant so callers can ask for just the most recent record. */
+    List<Saida> findByUserId(String userId, Pageable pageable);
 
     List<Saida> findByUserIdAndDataBetween(String userId, java.time.LocalDate inicio, java.time.LocalDate fim);
 
