@@ -13,6 +13,8 @@ import java.util.Optional;
 public interface EntradaRepository extends JpaRepository<Entrada, Long> {
     List<Entrada> findByUserId(String userId);
 
+    List<Entrada> findByUserIdAndDataBetween(String userId, java.time.LocalDate inicio, java.time.LocalDate fim);
+
     @Query("SELECT COALESCE(SUM(e.valor), 0) FROM Entrada e WHERE e.userId = :userId")
     BigDecimal sumValorByUserId(String userId);
 
