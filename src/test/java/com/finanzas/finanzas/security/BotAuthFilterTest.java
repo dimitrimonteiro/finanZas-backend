@@ -133,6 +133,7 @@ class BotAuthFilterTest {
                 {"GET", "/api/whatsapp/status"},
                 {"DELETE", "/api/whatsapp/vinculo"},
                 {"POST", "/api/lancamentos/rapido"},
+                {"POST", "/api/lancamentos/desfazer-ultimo"},
                 {"GET", "/api/insights/resumo"},
         };
         for (String[] rota : permitidas) {
@@ -189,6 +190,8 @@ class BotAuthFilterTest {
                 {"GET", "/api/export/transacoes.csv"},
                 {"POST", "/api/import/transacoes"},
                 {"GET", "/api/whatsapp/vincular"},
+                {"DELETE", "/api/lancamentos/desfazer-ultimo"},
+                {"POST", "/api/lancamentos/desfazer-ultimo/1"},
         };
         for (String[] rota : bloqueadas) {
             Resultado r = executar(rota[0], rota[1]);
