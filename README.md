@@ -1,80 +1,250 @@
 # FinanZas Backend
 
-REST API for **FinanZas**, a personal finance manager that tracks income and expenses. Built with Java and Spring Boot, it persists data in PostgreSQL and serves the [FinanZas frontend](https://github.com/dimitrimonteiro/finanZas-frontend), a React dashboard.
+REST API for **FinanZas**, a personal finance manager. It tracks income and
+expenses, monthly budgets per category, savings goals with contributions and
+recurring transactions, and it powers both the
+[FinanZas frontend](https://github.com/dimitrimonteiro/finanZas-frontend)
+(React dashboard) and the
+[FinanZas WhatsApp bot](https://github.com/dimitrimonteiro/finanZas-bot-whatsapp),
+which lets a linked user record transactions from chat.
+
+Highlights:
+
+- **Natural-language quick add** — `POST /api/lancamentos/rapido` turns
+  *"gastei 50 no mercado"* into a draft transaction (rule-based pt-BR parser,
+  no external AI calls) that is only persisted after explicit confirmation.
+- **Monthly insights** — totals, category breakdown, month-over-month change,
+  budget usage with 80%/100% alerts and a safe-to-spend figure.
+- **CSV export/import** for data portability (LGPD).
+- **Scoped bot access** — the WhatsApp bot authenticates with a shared key
+  but is restricted to an allowlist of routes; it cannot edit or delete
+  financial records.
 
 ## Tech stack
 
-- **Java 17**
-- **Spring Boot 3.5.5** — application framework
-- **Spring Data JPA** — persistence layer
-- **PostgreSQL** — relational database
-- **Lombok** — boilerplate reduction
-- **Maven** — build and dependency management
-- **Docker** — container image (`Dockerfile` included)
+- **Java 17**, **Spring Boot 3.5.5** (Web, Data JPA, Security, Validation)
+- **PostgreSQL** via Hibernate/JPA
+- **Firebase Authentication** — ID tokens validated as an OAuth2 resource
+  server (signature, issuer and audience checked against Google's JWKs)
+- **Maven** build, **Docker** multi-stage image (non-root runtime user)
+- **JUnit 5 / Mockito** unit tests (no database required)
+
+## Authentication
+
+Every `/api/**` route requires authentication; there is no public endpoint
+besides CORS preflight and `/error`.
+
+**Web clients** send a Firebase ID token:
+
+```http
+Authorization: Bearer <firebase-id-token>
+```
+
+The token's `sub` claim (Firebase UID) is the user id; every query is scoped
+to it, so users can only ever see their own records.
+
+**The WhatsApp bot** sends two headers instead:
+
+```http
+X-Bot-Key: <shared secret>
+X-Whatsapp-Id: 5561999999999@c.us
+```
+
+A user links their number from the web app: the API issues a single-use,
+10-minute link code (`POST /api/whatsapp/codigo`), the user sends it to the
+bot, and the bot redeems it (`POST /api/whatsapp/vincular`, rate-limited).
+After that the bot acts on behalf of the linked user — but only on an
+allowlist of routes: create/list income and expenses and their totals, read
+budgets and goals, quick-add, read insights, and check/remove its own link.
+Updates, deletes, recurring transactions, goal management, link-code
+generation and CSV export/import are web-only. A leaked bot key therefore
+cannot wipe or rewrite an account.
 
 ## API endpoints
 
-Income (`entradas`) and expenses (`saidas`) expose the same CRUD operations:
+Income categories: `salario`, `freelance`, `investimento`, `presente`,
+`reembolso`, `outros`. Expense categories: `moradia`, `alimentacao`,
+`transporte`, `lazer`, `saude`, `educacao`, `assinaturas`, `outros`
+(`metas` is reserved for goal contributions). Amounts are `BigDecimal`,
+dates are ISO `yyyy-MM-dd`, errors use `{"erro": "..."}`.
+
+### Transactions
 
 | Method | Endpoint | Description |
 |---|---|---|
-| `GET` | `/api/entradas` | List all income entries |
-| `GET` | `/api/entradas/{id}` | Get an income entry by ID |
+| `GET` | `/api/entradas` | List the user's income entries |
+| `GET` | `/api/entradas/total` | Sum of all income |
+| `GET` | `/api/entradas/{id}` | Get an income entry |
 | `POST` | `/api/entradas` | Create an income entry |
 | `PUT` | `/api/entradas/{id}` | Update an income entry |
 | `DELETE` | `/api/entradas/{id}` | Delete an income entry |
-| `GET` | `/api/saidas` | List all expense entries |
-| `GET` | `/api/saidas/{id}` | Get an expense entry by ID |
-| `POST` | `/api/saidas` | Create an expense entry |
-| `PUT` | `/api/saidas/{id}` | Update an expense entry |
-| `DELETE` | `/api/saidas/{id}` | Delete an expense entry |
+| `GET` | `/api/saidas` | List the user's expenses |
+| `GET` | `/api/saidas/total` | Sum of all expenses |
+| `GET` | `/api/saidas/{id}` | Get an expense |
+| `POST` | `/api/saidas` | Create an expense |
+| `PUT` | `/api/saidas/{id}` | Update an expense (goal contributions are read-only here) |
+| `DELETE` | `/api/saidas/{id}` | Delete an expense |
+| `POST` | `/api/lancamentos/rapido` | Natural-language quick add (draft + confirm) |
 
-## Getting started
+Quick add example — draft first, then confirm:
 
-### Prerequisites
+```http
+POST /api/lancamentos/rapido
+{"text": "paguei R$ 1.200 de aluguel ontem", "confirm": false}
 
-- JDK 17
-- PostgreSQL
-
-### Database setup
-
-Create the database:
-
-```bash
-psql -U postgres
-CREATE DATABASE finanzas;
-\q
+→ {"confirmado": false, "id": null, "tipo": "saida", "valor": 1200.00,
+   "categoria": "moradia", "descricao": "Aluguel", "data": "2026-12-14"}
 ```
 
-Then set your credentials in `src/main/resources/application.properties`:
+Resend with `"confirm": true` to persist it. The parser understands pt-BR
+amounts (`50`, `50,90`, `R$ 1.200`, `2 mil`), income/expense verbs
+(*gastei/paguei/comprei* vs *recebi/ganhei*, salary implies income),
+category keywords and date hints (*hoje*, *ontem*, *anteontem*, `dd/MM`).
+Ambiguous or amount-less text returns `400` with an explanation instead of
+guessing.
 
-```properties
-spring.datasource.url=jdbc:postgresql://localhost:5432/finanzas
-spring.datasource.username=<your-username>
-spring.datasource.password=<your-password>
-spring.datasource.driver-class-name=org.postgresql.Driver
-spring.jpa.hibernate.ddl-auto=update
-spring.jpa.show-sql=true
+### Budgets, goals, recurring
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/orcamentos` | List monthly budget limits per category |
+| `PUT` | `/api/orcamentos/{categoria}` | Create/update a category budget |
+| `DELETE` | `/api/orcamentos/{categoria}` | Remove a category budget |
+| `GET` | `/api/metas` | List savings goals |
+| `POST` | `/api/metas` | Create a goal |
+| `PUT` | `/api/metas/{id}` | Update a goal |
+| `DELETE` | `/api/metas/{id}` | Delete a goal (contributions become plain expenses) |
+| `GET` | `/api/metas/{id}/aportes` | List a goal's contributions |
+| `POST` | `/api/metas/{id}/aportes` | Add a contribution (creates a linked expense) |
+| `DELETE` | `/api/metas/{id}/aportes/{saidaId}` | Remove a contribution |
+| `GET` | `/api/recorrentes` | List recurring transaction templates |
+| `POST` | `/api/recorrentes` | Create a recurring template |
+| `PUT` | `/api/recorrentes/{id}` | Update a recurring template |
+| `DELETE` | `/api/recorrentes/{id}` | Delete a recurring template |
+| `POST` | `/api/recorrentes/gerar` | Materialize this month's recurring transactions (idempotent) |
+
+### Insights and CSV portability
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/insights/resumo?mes=YYYY-MM` | Monthly summary (defaults to current month) |
+| `GET` | `/api/export/transacoes.csv` | Download all the user's transactions as CSV |
+| `POST` | `/api/import/transacoes` | Import transactions from a CSV upload (`file` part) |
+
+The insights summary returns income/expense totals and balance, category
+breakdowns with percentages, the previous month's totals with percentage
+changes, per-category budget usage (`status`: `ok` < 80%, `warning` ≥ 80%,
+`exceeded` ≥ 100%) and `podeGastar` (safe to spend):
+
+```
+podeGastar = monthIncome − monthExpenses
+             − Σ max(budgetLimit − spentInCategory, 0)   (per budgeted category)
 ```
 
-Tables are created automatically by Hibernate on startup.
+CSV format (export; import also accepts `;` delimiter, decimal comma and
+`dd/MM/yyyy` dates):
 
-### Run
+```csv
+tipo,descricao,categoria,valor,data
+entrada,Salário,salario,5000.00,2026-12-05
+saida,Mercado,alimentacao,50.90,2026-12-15
+```
+
+Import validates every row, imports the valid ones for the authenticated
+user (ownership is never taken from the file) and reports skipped rows with
+line numbers and reasons.
+
+### WhatsApp link
+
+| Method | Endpoint | Who | Description |
+|---|---|---|---|
+| `POST` | `/api/whatsapp/codigo` | Web | Generate a single-use link code (10 min) |
+| `GET` | `/api/whatsapp/vinculos` | Web | List linked numbers (masked) |
+| `DELETE` | `/api/whatsapp/vinculos` | Web | Unlink all numbers |
+| `POST` | `/api/whatsapp/vincular` | Bot | Redeem a link code for a number |
+| `GET` | `/api/whatsapp/status` | Bot | Check whether the number is linked |
+| `DELETE` | `/api/whatsapp/vinculo` | Bot | Unlink its own number |
+
+## Configuration
+
+All configuration comes from environment variables — never commit secrets
+(`.env` is git-ignored):
+
+| Variable | Required | Description |
+|---|---|---|
+| `DATABASE_URL` | yes | JDBC URL, e.g. `jdbc:postgresql://localhost:5432/finanzas` |
+| `DATABASE_USERNAME` | yes | Database user |
+| `DATABASE_PASSWORD` | yes | Database password |
+| `FIREBASE_PROJECT_ID` | no | Firebase project used to validate ID tokens |
+| `CORS_ALLOWED_ORIGINS` | no | Comma-separated allowed origins (default `http://localhost:3000`) |
+| `BOT_API_KEY` | no | Shared secret for the WhatsApp bot; empty disables bot auth |
+
+## Running
+
+Prerequisites: JDK 17 and PostgreSQL (or Docker).
 
 ```bash
-git clone https://github.com/dimitrimonteiro/finanZas-backend.git
-cd finanZas-backend
+createdb finanzas
+export DATABASE_URL=jdbc:postgresql://localhost:5432/finanzas
+export DATABASE_USERNAME=postgres
+export DATABASE_PASSWORD=<your-password>
+export BOT_API_KEY=<long-random-secret>   # optional, enables the bot
+
 ./mvnw spring-boot:run
 ```
 
-The API starts on port `8080`. CORS is configured in `CorsConfig.java` to accept requests from the frontend at `http://localhost:3000`. You can exercise the endpoints with Postman or Insomnia before connecting the frontend.
+The API starts on port `8080`. Tables are created/updated by Hibernate
+(`ddl-auto=update`) on startup.
 
-## Roadmap
+With Docker:
 
-- Authentication and multi-user support
-- Automated tests (unit and integration with Testcontainers)
-- API documentation with OpenAPI/Swagger
-- CI pipeline with GitHub Actions
+```bash
+docker build -t finanzas-backend .
+docker run -p 8080:8080 \
+  -e DATABASE_URL=jdbc:postgresql://host.docker.internal:5432/finanzas \
+  -e DATABASE_USERNAME=postgres \
+  -e DATABASE_PASSWORD=<your-password> \
+  finanzas-backend
+```
+
+## Tests
+
+```bash
+./mvnw test
+```
+
+Unit tests cover the bot route allowlist and auth filter, the quick-add
+parser, the insights aggregation and CSV generation/parsing. They run
+without a database or Firebase. There is **no CI pipeline yet** — tests are
+run locally (and during the Docker image build).
+
+## Architecture
+
+```
+src/main/java/com/finanzas/finanzas/
+├── controller/   REST endpoints (ownership-scoped via UsuarioAtual)
+├── dto/          request/response records for the newer endpoints
+├── model/        JPA entities (Entrada, Saida, Orcamento, MetaFinanceira,
+│                 RecorrenteTransacao, VinculoWhatsapp)
+├── repository/   Spring Data JPA repositories
+├── security/     Firebase JWT resource server, bot auth filter + route policy
+├── service/      quick-add parser (interface + rule-based impl), insights
+│                 calculator, CSV service, WhatsApp link codes
+└── config/       error handling, injectable Clock (America/Sao_Paulo)
+```
+
+Design notes: money is `BigDecimal` end to end; the quick-add parser sits
+behind an interface so an LLM implementation can replace the rules later;
+insights aggregation is a pure function, unit-tested without Spring.
+
+## Known limitations / roadmap
+
+- No CI yet (GitHub Actions planned); no OpenAPI/Swagger documentation.
+- Schema is managed by Hibernate `ddl-auto=update` — Flyway migrations and
+  database constraints/indexes are planned.
+- WhatsApp link codes and rate limits are in-memory (single instance).
+- Recurring transactions are generated on demand, not by a scheduler.
+- No credit-card/installment tracking yet.
 
 ## Related repositories
 
