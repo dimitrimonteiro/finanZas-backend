@@ -18,7 +18,8 @@ Highlights:
 - **CSV export/import** for data portability (LGPD).
 - **Scoped bot access** — the WhatsApp bot authenticates with a shared key
   but is restricted to an allowlist of routes; it cannot edit or delete
-  financial records.
+  arbitrary financial records (its only delete is undoing the most recent
+  transaction).
 
 ## Tech stack
 
@@ -55,10 +56,10 @@ A user links their number from the web app: the API issues a single-use,
 bot, and the bot redeems it (`POST /api/whatsapp/vincular`, rate-limited).
 After that the bot acts on behalf of the linked user — but only on an
 allowlist of routes: create/list income and expenses and their totals, read
-budgets and goals, quick-add, read insights, and check/remove its own link.
-Updates, deletes, recurring transactions, goal management, link-code
-generation and CSV export/import are web-only. A leaked bot key therefore
-cannot wipe or rewrite an account.
+budgets and goals, quick-add, undo the most recent transaction, read
+insights, and check/remove its own link. Updates, deletes by id, recurring
+transactions, goal management, link-code generation and CSV export/import
+are web-only. A leaked bot key therefore cannot wipe or rewrite an account.
 
 ## API endpoints
 
@@ -85,6 +86,7 @@ dates are ISO `yyyy-MM-dd`, errors use `{"erro": "..."}`.
 | `PUT` | `/api/saidas/{id}` | Update an expense (goal contributions are read-only here) |
 | `DELETE` | `/api/saidas/{id}` | Delete an expense |
 | `POST` | `/api/lancamentos/rapido` | Natural-language quick add (draft + confirm) |
+| `POST` | `/api/lancamentos/desfazer-ultimo` | Undo: delete the user's most recent transaction (returns it; 404 if none, 409 if it is a goal contribution) |
 
 Quick add example — draft first, then confirm:
 
@@ -213,8 +215,9 @@ docker run -p 8080:8080 \
 ./mvnw test
 ```
 
-Unit tests cover the bot route allowlist and auth filter, the quick-add
-parser, the insights aggregation and CSV generation/parsing. They run
+Unit tests cover the bot route allowlist and auth filter, the undo-last
+service, the quick-add parser, the insights aggregation and CSV
+generation/parsing. They run
 without a database or Firebase. There is **no CI pipeline yet** — tests are
 run locally (and during the Docker image build).
 
