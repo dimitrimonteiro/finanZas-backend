@@ -13,6 +13,8 @@ import java.util.Optional;
 public interface SaidaRepository extends JpaRepository<Saida, Long> {
     List<Saida> findByUserId(String userId);
 
+    List<Saida> findByUserIdAndDataBetween(String userId, java.time.LocalDate inicio, java.time.LocalDate fim);
+
     @Query("SELECT COALESCE(SUM(s.valor), 0) FROM Saida s WHERE s.userId = :userId")
     BigDecimal sumValorByUserId(String userId);
 
