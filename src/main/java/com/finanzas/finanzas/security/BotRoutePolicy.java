@@ -9,8 +9,11 @@ import java.util.regex.Pattern;
  * <p>The bot authenticates with a single shared key and impersonates the
  * linked user, so its blast radius must be small: it can record and read
  * transactions, read budgets/goals/insights and manage its own WhatsApp
- * link — nothing else. In particular it cannot update or delete financial
- * records, manage recurring transactions or goal contributions, generate
+ * link — nothing else. The single exception is undo
+ * ({@code POST /api/lancamentos/desfazer-ultimo}), which can only remove
+ * the linked user's most recent transaction, never an arbitrary record.
+ * In particular it cannot update or delete financial records by id,
+ * manage recurring transactions or goal contributions, generate
  * link codes, list/unlink other numbers, or export/import data. Those
  * remain web-only (Firebase JWT) operations.
  *
@@ -45,7 +48,8 @@ public final class BotRoutePolicy {
             "/api/entradas",
             "/api/saidas",
             "/api/whatsapp/vincular",
-            "/api/lancamentos/rapido");
+            "/api/lancamentos/rapido",
+            "/api/lancamentos/desfazer-ultimo");
 
     /** The bot may only unlink its own number; never financial records. */
     private static final Set<String> DELETE_PERMITIDOS = Set.of("/api/whatsapp/vinculo");
