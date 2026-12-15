@@ -1,5 +1,7 @@
 package com.finanzas.finanzas.model;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -11,6 +13,7 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 @Entity
 @Data
@@ -34,6 +37,16 @@ public class Saida {
     private Long metaId;
     @Pattern(regexp = "fixa|variável|aporte")
     private String tipo;
+    /**
+     * When the record was created (server clock), as opposed to {@code data},
+     * the user-chosen transaction date. Read-only in JSON and never updated,
+     * so clients cannot forge it; rows created before this column existed
+     * have {@code null} and are treated as the oldest. Used to find the most
+     * recent transaction across entradas/saidas for the undo endpoint.
+     */
+    @Column(name = "criado_em", updatable = false)
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private LocalDateTime criadoEm = LocalDateTime.now();
     private String userId;
     private Long recorrenteId;
 
@@ -96,4 +109,8 @@ public class Saida {
     public Long getMetaId() { return metaId; }
 
     public void setMetaId(Long metaId) { this.metaId = metaId; }
+
+    public LocalDateTime getCriadoEm() { return criadoEm; }
+
+    public void setCriadoEm(LocalDateTime criadoEm) { this.criadoEm = criadoEm; }
 }
