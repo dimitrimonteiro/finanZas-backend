@@ -1,5 +1,7 @@
 package com.finanzas.finanzas.model;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -11,6 +13,7 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 @Entity
 @Data
@@ -33,6 +36,16 @@ public class Entrada {
     @Pattern(regexp = "salario|freelance|investimento|presente|reembolso|outros")
     private String categoria = "outros";
     private Long recorrenteId;
+    /**
+     * When the record was created (server clock), as opposed to {@code data},
+     * the user-chosen transaction date. Read-only in JSON and never updated,
+     * so clients cannot forge it; rows created before this column existed
+     * have {@code null} and are treated as the oldest. Used to find the most
+     * recent transaction across entradas/saidas for the undo endpoint.
+     */
+    @Column(name = "criado_em", updatable = false)
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private LocalDateTime criadoEm = LocalDateTime.now();
     private String userId;
 
     public Entrada() {}
@@ -92,4 +105,8 @@ public class Entrada {
     public String getCategoria() { return categoria; }
 
     public void setCategoria(String categoria) { this.categoria = categoria; }
+
+    public LocalDateTime getCriadoEm() { return criadoEm; }
+
+    public void setCriadoEm(LocalDateTime criadoEm) { this.criadoEm = criadoEm; }
 }
