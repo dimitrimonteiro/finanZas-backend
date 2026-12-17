@@ -21,6 +21,7 @@ import java.time.Clock;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
  * Monthly insights: {@code GET /api/insights/resumo?mes=YYYY-MM}
@@ -30,6 +31,7 @@ import java.util.List;
  */
 @RestController
 @RequestMapping("/api/insights")
+@Tag(name = "Insights", description = "Resumo mensal e indicadores financeiros")
 public class InsightsController {
 
     private final EntradaRepository entradaRepository;

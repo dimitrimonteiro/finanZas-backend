@@ -6,6 +6,7 @@ import com.finanzas.finanzas.service.DesfazerUltimoLancamentoService;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
  * Undo last transaction: {@code POST /api/lancamentos/desfazer-ultimo}.
@@ -20,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/api/lancamentos")
+@Tag(name = "Lancamento rapido", description = "Desfaz o ultimo lancamento confirmado")
 public class DesfazerUltimoLancamentoController {
 
     private final DesfazerUltimoLancamentoService service;

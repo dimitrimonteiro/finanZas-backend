@@ -14,9 +14,11 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
 @RequestMapping("/api/whatsapp")
+@Tag(name = "WhatsApp", description = "Vinculo da conta com o bot do WhatsApp")
 public class WhatsappController {
 
     @Autowired

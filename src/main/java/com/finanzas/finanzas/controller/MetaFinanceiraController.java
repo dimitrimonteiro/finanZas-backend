@@ -18,9 +18,11 @@ import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
 @RequestMapping("/api/metas")
+@Tag(name = "Metas", description = "Metas financeiras e aportes")
 public class MetaFinanceiraController {
 
     @Autowired

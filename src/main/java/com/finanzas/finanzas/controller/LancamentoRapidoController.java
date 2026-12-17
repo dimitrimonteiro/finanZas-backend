@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
  * Natural-language quick add: {@code POST /api/lancamentos/rapido}.
@@ -30,6 +31,7 @@ import org.springframework.web.server.ResponseStatusException;
  */
 @RestController
 @RequestMapping("/api/lancamentos")
+@Tag(name = "Lancamento rapido", description = "Interpretacao de texto livre em lancamento (rascunho e confirmacao)")
 public class LancamentoRapidoController {
 
     private final InterpretadorLancamento interpretador;

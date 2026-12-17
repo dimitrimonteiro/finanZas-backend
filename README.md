@@ -1,5 +1,7 @@
 # FinanZas Backend
 
+[![CI](https://github.com/CarlosDRRocha/finanZas-backend/actions/workflows/ci.yml/badge.svg)](https://github.com/CarlosDRRocha/finanZas-backend/actions/workflows/ci.yml)
+
 REST API for **FinanZas**, a personal finance manager. It tracks income and
 expenses, monthly budgets per category, savings goals with contributions and
 recurring transactions, and it powers both the
@@ -218,8 +220,9 @@ docker run -p 8080:8080 \
 Unit tests cover the bot route allowlist and auth filter, the undo-last
 service, the quick-add parser, the insights aggregation and CSV
 generation/parsing. They run
-without a database or Firebase. There is **no CI pipeline yet** — tests are
-run locally (and during the Docker image build).
+without a database or Firebase. CI runs on every push to `main` and on
+pull requests (GitHub Actions, JDK 17, `./mvnw -B verify`); tests also run
+during the Docker image build.
 
 ## Architecture
 
@@ -240,9 +243,21 @@ Design notes: money is `BigDecimal` end to end; the quick-add parser sits
 behind an interface so an LLM implementation can replace the rules later;
 insights aggregation is a pure function, unit-tested without Spring.
 
+## API documentation (OpenAPI / Swagger)
+
+Interactive documentation is generated with springdoc-openapi:
+
+- **Swagger UI:** `/swagger-ui.html`
+- **OpenAPI specification:** `/v3/api-docs` (JSON) and `/v3/api-docs.yaml`
+
+Every `/api/**` route requires a Firebase ID token. In Swagger UI, click
+**Authorize** and paste the token (without the `Bearer` prefix) to try the
+endpoints. Only the documentation paths are public; the API itself stays
+authenticated. To disable the docs in production, set
+`SPRINGDOC_ENABLED=false`.
+
 ## Known limitations / roadmap
 
-- No CI yet (GitHub Actions planned); no OpenAPI/Swagger documentation.
 - Schema is managed by Hibernate `ddl-auto=update` — Flyway migrations and
   database constraints/indexes are planned.
 - WhatsApp link codes and rate limits are in-memory (single instance).
