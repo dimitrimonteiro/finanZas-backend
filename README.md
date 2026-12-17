@@ -1,5 +1,7 @@
 # FinanZas Backend
 
+[![CI](https://github.com/CarlosDRRocha/finanZas-backend/actions/workflows/ci.yml/badge.svg)](https://github.com/CarlosDRRocha/finanZas-backend/actions/workflows/ci.yml)
+
 REST API for **FinanZas**, a personal finance manager. It tracks income and
 expenses, monthly budgets per category, savings goals with contributions and
 recurring transactions, and it powers both the
@@ -218,8 +220,9 @@ docker run -p 8080:8080 \
 Unit tests cover the bot route allowlist and auth filter, the undo-last
 service, the quick-add parser, the insights aggregation and CSV
 generation/parsing. They run
-without a database or Firebase. There is **no CI pipeline yet** — tests are
-run locally (and during the Docker image build).
+without a database or Firebase. CI runs on every push to `main` and on
+pull requests (GitHub Actions, JDK 17, `./mvnw -B verify`); tests also run
+during the Docker image build.
 
 ## Architecture
 
@@ -242,7 +245,7 @@ insights aggregation is a pure function, unit-tested without Spring.
 
 ## Known limitations / roadmap
 
-- No CI yet (GitHub Actions planned); no OpenAPI/Swagger documentation.
+- No OpenAPI/Swagger documentation yet.
 - Schema is managed by Hibernate `ddl-auto=update` — Flyway migrations and
   database constraints/indexes are planned.
 - WhatsApp link codes and rate limits are in-memory (single instance).
