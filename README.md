@@ -243,9 +243,21 @@ Design notes: money is `BigDecimal` end to end; the quick-add parser sits
 behind an interface so an LLM implementation can replace the rules later;
 insights aggregation is a pure function, unit-tested without Spring.
 
+## API documentation (OpenAPI / Swagger)
+
+Interactive documentation is generated with springdoc-openapi:
+
+- **Swagger UI:** `/swagger-ui.html`
+- **OpenAPI specification:** `/v3/api-docs` (JSON) and `/v3/api-docs.yaml`
+
+Every `/api/**` route requires a Firebase ID token. In Swagger UI, click
+**Authorize** and paste the token (without the `Bearer` prefix) to try the
+endpoints. Only the documentation paths are public; the API itself stays
+authenticated. To disable the docs in production, set
+`SPRINGDOC_ENABLED=false`.
+
 ## Known limitations / roadmap
 
-- No OpenAPI/Swagger documentation yet.
 - Schema is managed by Hibernate `ddl-auto=update` — Flyway migrations and
   database constraints/indexes are planned.
 - WhatsApp link codes and rate limits are in-memory (single instance).

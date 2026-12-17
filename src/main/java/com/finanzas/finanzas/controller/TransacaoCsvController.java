@@ -25,6 +25,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
  * CSV portability endpoints (web JWT only — the bot allowlist deliberately
@@ -38,6 +39,7 @@ import java.util.List;
  * </ul>
  */
 @RestController
+@Tag(name = "Exportacao e importacao", description = "Exportacao e importacao de transacoes em CSV")
 public class TransacaoCsvController {
 
     private static final long TAMANHO_MAX_BYTES = 2L * 1024 * 1024;

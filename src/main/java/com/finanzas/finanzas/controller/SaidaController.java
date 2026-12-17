@@ -13,9 +13,11 @@ import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
 @RequestMapping("/api/saidas")
+@Tag(name = "Saidas", description = "Despesas do usuario: CRUD e total por mes")
 public class SaidaController {
 
     @Autowired

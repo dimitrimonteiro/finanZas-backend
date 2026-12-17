@@ -12,9 +12,11 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Set;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
 @RequestMapping("/api/orcamentos")
+@Tag(name = "Orcamentos", description = "Limite mensal por categoria de saida")
 public class OrcamentoController {
 
     private static final Set<String> CATEGORIAS = Set.of(
