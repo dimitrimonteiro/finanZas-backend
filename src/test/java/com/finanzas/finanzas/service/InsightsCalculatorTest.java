@@ -129,4 +129,20 @@ class InsightsCalculatorTest {
         assertEquals(new BigDecimal("0.00"), r.podeGastar());
         assertEquals(List.of(), r.gastosPorCategoria());
     }
+
+    @Test
+    void limiteZeroComGastoEhExcedidoSemPercentual() {
+        InsightsResponse r = InsightsCalculator.calcular(
+                YearMonth.of(2026, 12),
+                List.of(),
+                List.of(l("lazer", "50")),
+                List.of(), List.of(),
+                List.of(new LimiteOrcamento("lazer", BigDecimal.ZERO),
+                        new LimiteOrcamento("moradia", new BigDecimal("1000"))));
+
+        // Zero limit with spending: exceeded, undefined percentage, sorted first.
+        assertEquals("lazer", r.orcamentos().get(0).categoria());
+        assertEquals("exceeded", r.orcamentos().get(0).status());
+        assertNull(r.orcamentos().get(0).percentualUsado());
+    }
 }

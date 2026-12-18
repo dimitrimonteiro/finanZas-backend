@@ -24,16 +24,17 @@ public class Entrada {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-    @Size(max = 255)
+    @Size(max = 255, message = "deve ter no máximo 255 caracteres")
     private String descricao;
-    @NotNull
-    @DecimalMin("0.01")
-    @DecimalMax("999999999.99")
+    @NotNull(message = "é obrigatório")
+    @DecimalMin(value = "0.01", message = "deve ser maior que zero")
+    @DecimalMax(value = "999999999.99", message = "acima do máximo permitido")
+    @Digits(integer = 9, fraction = 2, message = "deve ter no máximo 2 casas decimais")
     private BigDecimal valor;
-    @NotNull
+    @NotNull(message = "é obrigatório")
     private LocalDate data;
     private boolean salario;
-    @Pattern(regexp = "salario|freelance|investimento|presente|reembolso|outros")
+    @Pattern(regexp = "salario|freelance|investimento|presente|reembolso|outros", message = "valor inválido")
     private String categoria = "outros";
     private Long recorrenteId;
     /**

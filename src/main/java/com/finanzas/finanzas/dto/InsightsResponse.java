@@ -42,6 +42,9 @@ public record InsightsResponse(
     /**
      * Budget usage for one category.
      *
+     * @param percentualUsado percentage of the limit already spent;
+     *                        {@code null} only for a zero limit with spending
+     *                        (undefined percentage, status {@code exceeded})
      * @param status {@code ok} below 80% of the limit, {@code warning} from
      *               80% up to the limit, {@code exceeded} at or above 100%
      */

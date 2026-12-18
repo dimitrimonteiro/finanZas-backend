@@ -1,5 +1,7 @@
 # FinanZas Backend
 
+[![CI](https://github.com/dimitrimonteiro/finanZas-backend/actions/workflows/ci.yml/badge.svg)](https://github.com/dimitrimonteiro/finanZas-backend/actions/workflows/ci.yml)
+
 REST API for **FinanZas**, a personal finance manager. It tracks income and
 expenses, monthly budgets per category, savings goals with contributions and
 recurring transactions, and it powers both the
@@ -18,8 +20,8 @@ Highlights:
 - **CSV export/import** for data portability (LGPD).
 - **Scoped bot access** — the WhatsApp bot authenticates with a shared key
   but is restricted to an allowlist of routes; it cannot edit or delete
-  arbitrary financial records (its only delete is undoing the most recent
-  transaction).
+  arbitrary financial records (its only financial delete is undoing the
+  most recent transaction; it can also unlink its own number).
 
 ## Tech stack
 
@@ -56,8 +58,8 @@ A user links their number from the web app: the API issues a single-use,
 bot, and the bot redeems it (`POST /api/whatsapp/vincular`, rate-limited).
 After that the bot acts on behalf of the linked user — but only on an
 allowlist of routes: create/list income and expenses and their totals, read
-budgets and goals, quick-add, undo the most recent transaction, read
-insights, and check/remove its own link. Updates, deletes by id, recurring
+budgets, goals and goal contributions, quick-add, undo the most recent
+transaction, read insights, and check/remove its own link. Updates, deletes by id, recurring
 transactions, goal management, link-code generation and CSV export/import
 are web-only. A leaked bot key therefore cannot wipe or rewrite an account.
 
@@ -67,7 +69,8 @@ Income categories: `salario`, `freelance`, `investimento`, `presente`,
 `reembolso`, `outros`. Expense categories: `moradia`, `alimentacao`,
 `transporte`, `lazer`, `saude`, `educacao`, `assinaturas`, `outros`
 (`metas` is reserved for goal contributions). Amounts are `BigDecimal`,
-dates are ISO `yyyy-MM-dd`, errors use `{"erro": "..."}`.
+dates are ISO `yyyy-MM-dd`, errors use `{"erro": "...", "status": 400}`
+(pt-BR message; validation failures add a `detalhes` list).
 
 ### Transactions
 
@@ -99,11 +102,14 @@ POST /api/lancamentos/rapido
 ```
 
 Resend with `"confirm": true` to persist it. The parser understands pt-BR
-amounts (`50`, `50,90`, `R$ 1.200`, `2 mil`), income/expense verbs
-(*gastei/paguei/comprei* vs *recebi/ganhei*, salary implies income),
-category keywords and date hints (*hoje*, *ontem*, *anteontem*, `dd/MM`).
-Ambiguous or amount-less text returns `400` with an explanation instead of
-guessing.
+amounts (`50`, `50,90`, `R$ 1.200`, `2 mil`, `1 milhão`, `50 centavos` and
+composites like `2 mil e 500` or `50 reais e 90 centavos`), income/expense
+verbs (*gastei/paguei/comprei* vs *recebi/ganhei/vendi*, salary implies
+income), category keywords and date hints (*hoje*, *ontem*, *anteontem*,
+`dd/MM`, `dia 5`, `10 de dezembro`). Quantities are not mistaken for money
+(`comprei 2,5 kg de carne por 40` is 40.00). Ambiguous text — two amounts,
+two different dates, malformed amounts like `50.90.10` — returns `400` with
+an explanation instead of guessing.
 
 ### Budgets, goals, recurring
 
@@ -154,7 +160,15 @@ saida,Mercado,alimentacao,50.90,2026-12-15
 
 Import validates every row, imports the valid ones for the authenticated
 user (ownership is never taken from the file) and reports skipped rows with
-line numbers and reasons.
+line numbers and reasons. Validation is strict: impossible dates
+(`31/02/2026`) and amounts with more than 2 decimal places are error rows,
+never silently adjusted or rounded. Goal contributions export with the
+reserved `metas` category and import back as plain `outros` expenses, so an
+export → import round-trip preserves every amount; the goal link, the
+fixed/variable type and recurring-template links are not part of the CSV
+format. Uploads are limited to 2 MB / 5,000 rows, and an import is
+transactional (all valid rows land together or none do). Re-importing the
+same file duplicates its rows — there is no deduplication.
 
 ### WhatsApp link
 
@@ -216,10 +230,10 @@ docker run -p 8080:8080 \
 ```
 
 Unit tests cover the bot route allowlist and auth filter, the undo-last
-service, the quick-add parser, the insights aggregation and CSV
-generation/parsing. They run
-without a database or Firebase. There is **no CI pipeline yet** — tests are
-run locally (and during the Docker image build).
+service, the quick-add parser, the insights aggregation, CSV
+generation/parsing and the error contract. They run without a database or
+Firebase. GitHub Actions runs the suite on every push and pull request
+(see the CI badge above), and the Docker image build runs it too.
 
 ## Architecture
 
@@ -242,7 +256,8 @@ insights aggregation is a pure function, unit-tested without Spring.
 
 ## Known limitations / roadmap
 
-- No CI yet (GitHub Actions planned); no OpenAPI/Swagger documentation.
+- No OpenAPI/Swagger documentation yet; errors use the `{"erro", "status"}`
+  contract rather than RFC 7807 `application/problem+json`.
 - Schema is managed by Hibernate `ddl-auto=update` — Flyway migrations and
   database constraints/indexes are planned.
 - WhatsApp link codes and rate limits are in-memory (single instance).

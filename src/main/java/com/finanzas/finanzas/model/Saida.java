@@ -24,18 +24,19 @@ public class Saida {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-    @Size(max = 255)
+    @Size(max = 255, message = "deve ter no máximo 255 caracteres")
     private String descricao;
-    @Pattern(regexp = "moradia|alimentacao|transporte|lazer|saude|educacao|assinaturas|outros|metas")
+    @Pattern(regexp = "moradia|alimentacao|transporte|lazer|saude|educacao|assinaturas|outros|metas", message = "valor inválido")
     private String categoria = "outros";
-    @NotNull
-    @DecimalMin("0.01")
-    @DecimalMax("999999999.99")
+    @NotNull(message = "é obrigatório")
+    @DecimalMin(value = "0.01", message = "deve ser maior que zero")
+    @DecimalMax(value = "999999999.99", message = "acima do máximo permitido")
+    @Digits(integer = 9, fraction = 2, message = "deve ter no máximo 2 casas decimais")
     private BigDecimal valor;
-    @NotNull
+    @NotNull(message = "é obrigatório")
     private LocalDate data;
     private Long metaId;
-    @Pattern(regexp = "fixa|variável|aporte")
+    @Pattern(regexp = "fixa|variável|aporte", message = "valor inválido")
     private String tipo;
     /**
      * When the record was created (server clock), as opposed to {@code data},

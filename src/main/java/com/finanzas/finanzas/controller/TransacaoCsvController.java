@@ -14,6 +14,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -75,6 +76,10 @@ public class TransacaoCsvController {
                 .body(corpo);
     }
 
+    // Transactional: entradas and saidas land together or not at all, so a
+    // failure mid-import cannot leave a half-imported file that a retry
+    // would then duplicate.
+    @Transactional
     @PostMapping(value = "/api/import/transacoes", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ImportacaoResponse importar(
             @RequestParam(value = "file", required = false) MultipartFile file,

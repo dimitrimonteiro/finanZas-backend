@@ -1,5 +1,6 @@
 package com.finanzas.finanzas.model;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -24,27 +25,31 @@ public class MetaFinanceira {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @NotBlank
-    @Size(max = 100)
+    @NotBlank(message = "é obrigatório")
+    @Size(max = 100, message = "deve ter no máximo 100 caracteres")
     private String nomeMeta;
 
-    @NotNull
-    @DecimalMin("0.01")
-    @DecimalMax("999999999.99")
+    @NotNull(message = "é obrigatório")
+    @DecimalMin(value = "0.01", message = "deve ser maior que zero")
+    @DecimalMax(value = "999999999.99", message = "acima do máximo permitido")
+    @Digits(integer = 9, fraction = 2, message = "deve ter no máximo 2 casas decimais")
     private BigDecimal valorObjetivo;
 
-    @DecimalMin("0.00")
+    @DecimalMin(value = "0.00", message = "não pode ser negativo")
+    @DecimalMax(value = "999999999.99", message = "acima do máximo permitido")
+    @Digits(integer = 9, fraction = 2, message = "deve ter no máximo 2 casas decimais")
     private BigDecimal valorAtual;
 
-    @NotNull
+    @NotNull(message = "é obrigatório")
     private LocalDate dataLimite;
 
-    @Pattern(regexp = "viagem|reserva|compra|investimento|outros")
+    @Pattern(regexp = "viagem|reserva|compra|investimento|outros", message = "valor inválido")
     private String categoria;
 
     private String userId;
 
-    @Column(name = "criado_em")
+    @Column(name = "criado_em", updatable = false)
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private LocalDateTime criadoEm = LocalDateTime.now();
 
     public MetaFinanceira() {}

@@ -1,5 +1,6 @@
 package com.finanzas.finanzas.model;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -23,37 +24,39 @@ public class RecorrenteTransacao {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @NotBlank
-    @Size(max = 100)
+    @NotBlank(message = "é obrigatório")
+    @Size(max = 100, message = "deve ter no máximo 100 caracteres")
     private String descricao;
 
-    @NotNull
-    @DecimalMin("0.01")
-    @DecimalMax("999999999.99")
+    @NotNull(message = "é obrigatório")
+    @DecimalMin(value = "0.01", message = "deve ser maior que zero")
+    @DecimalMax(value = "999999999.99", message = "acima do máximo permitido")
+    @Digits(integer = 9, fraction = 2, message = "deve ter no máximo 2 casas decimais")
     private BigDecimal valor;
 
-    @NotNull
-    @Pattern(regexp = "entrada|saida")
+    @NotNull(message = "é obrigatório")
+    @Pattern(regexp = "entrada|saida", message = "valor inválido")
     private String tipoTransacao;
 
-    @Pattern(regexp = "moradia|alimentacao|transporte|lazer|saude|educacao|assinaturas|outros")
+    @Pattern(regexp = "moradia|alimentacao|transporte|lazer|saude|educacao|assinaturas|outros", message = "valor inválido")
     private String categoriaSaida = "outros";
 
-    @Pattern(regexp = "fixa|variável")
+    @Pattern(regexp = "fixa|variável", message = "valor inválido")
     private String tipoSaida;
 
     private Boolean salario = false;
 
-    @NotNull
-    @Min(1)
-    @Max(28)
+    @NotNull(message = "é obrigatório")
+    @Min(value = 1, message = "deve ser no mínimo 1")
+    @Max(value = 28, message = "deve ser no máximo 28")
     private Integer diaVencimento;
 
     private Boolean ativa = true;
 
     private String userId;
 
-    @Column(name = "criado_em")
+    @Column(name = "criado_em", updatable = false)
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private LocalDateTime criadoEm = LocalDateTime.now();
 
     public RecorrenteTransacao() {}

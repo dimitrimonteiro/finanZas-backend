@@ -7,6 +7,8 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
+import java.util.regex.Pattern;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -21,10 +23,17 @@ import java.util.Set;
  * saida,Mercado,alimentacao,50.90,2026-12-15</pre>
  * Export always uses comma delimiter, ISO dates and dot decimals, with
  * RFC 4180 quoting. Import is more forgiving: semicolon delimiter (Excel
- * pt-BR), decimal comma and {@code dd/MM/yyyy} dates are accepted, columns
- * may be reordered, and invalid rows are reported instead of aborting the
- * whole file. Ownership is never read from the file — the controller forces
- * the current user on every imported row.
+ * pt-BR), decimal comma, pt-BR thousands ({@code 1.200} = 1200) and
+ * {@code dd/MM/yyyy} dates are accepted, columns may be reordered, and
+ * invalid rows are reported instead of aborting the whole file. Dates and
+ * amounts are validated strictly — {@code 31/02/2026} is an error row, not
+ * February 28th, and {@code 50,999} is rejected instead of being rounded
+ * to 51.00 — because silently "fixing" money data corrupts it. Goal
+ * contributions export with the reserved {@code metas} category and
+ * import back as plain {@code outros} expenses (the goal link itself is
+ * not part of the format), so an export → import round-trip preserves
+ * every amount. Ownership is never read from the file — the controller
+ * forces the current user on every imported row.
  */
 @Service
 public class TransacaoCsvService {
@@ -38,7 +47,14 @@ public class TransacaoCsvService {
 
     public static final int MAX_LINHAS = 5000;
     private static final BigDecimal VALOR_MAX = new BigDecimal("999999999.99");
-    private static final DateTimeFormatter DATA_BR = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    /** STRICT so 31/02 is an error instead of being adjusted to 28/02. */
+    private static final DateTimeFormatter DATA_BR = DateTimeFormatter
+            .ofPattern("d/M/uuuu")
+            .withResolverStyle(ResolverStyle.STRICT);
+    private static final Pattern DATA_BR_FORMATO = Pattern.compile("\\d{1,2}/\\d{1,2}/\\d{4}");
+    /** Same well-formed pt-BR amounts the quick-add parser accepts; nothing is rounded. */
+    private static final Pattern VALOR_FORMATO = Pattern.compile(
+            "\\d{1,3}(\\.\\d{3})+(,\\d{1,2})?|\\d+,\\d{1,2}|\\d+\\.\\d{1,2}|\\d+");
     private static final Set<String> CATEGORIAS_ENTRADA = Set.of(
             "salario", "freelance", "investimento", "presente", "reembolso", "outros");
     private static final Set<String> CATEGORIAS_SAIDA = Set.of(
@@ -73,7 +89,15 @@ public class TransacaoCsvService {
             return "";
         }
         String celula = valor;
-        if (!celula.isEmpty() && "=+-@\t\r".indexOf(celula.charAt(0)) >= 0) {
+        // Guard even when the formula hides behind leading spaces/tabs, and
+        // when the text itself starts with the guard quote ("'=x"), so the
+        // import side can strip exactly one quote back off.
+        String semEspacos = celula.replaceFirst("^[ \\t\\r]+", "");
+        boolean pareceFormula = !semEspacos.isEmpty()
+                && "=+-@".indexOf(semEspacos.charAt(0)) >= 0;
+        boolean jaComGuarda = celula.length() > 1 && celula.charAt(0) == '\''
+                && "=+-@".indexOf(celula.charAt(1)) >= 0;
+        if (pareceFormula || jaComGuarda) {
             celula = "'" + celula;
         }
         if (celula.contains(",") || celula.contains("\"")
@@ -137,6 +161,11 @@ public class TransacaoCsvService {
         if (categoria.isBlank()) {
             categoria = "outros";
         }
+        if (tipo == TipoLancamento.SAIDA && categoria.equals("metas")) {
+            // Exported goal contributions: keep the money, drop the goal
+            // link (same semantics as deleting the goal in the app).
+            categoria = "outros";
+        }
         Set<String> permitidas = tipo == TipoLancamento.ENTRADA
                 ? CATEGORIAS_ENTRADA : CATEGORIAS_SAIDA;
         if (!permitidas.contains(categoria)) {
@@ -153,34 +182,38 @@ public class TransacaoCsvService {
 
     private BigDecimal parseValor(String texto) {
         String limpo = texto.trim().replace("R$", "").replace(" ", "");
-        try {
-            String normalizado;
-            if (limpo.contains(",") && limpo.contains(".")) {
-                normalizado = limpo.replace(".", "").replace(",", ".");
-            } else if (limpo.contains(",")) {
-                normalizado = limpo.replace(",", ".");
-            } else {
-                normalizado = limpo;
-            }
-            BigDecimal valor = new BigDecimal(normalizado).setScale(2, RoundingMode.HALF_UP);
-            if (valor.compareTo(BigDecimal.ZERO) <= 0) {
-                throw new IllegalArgumentException("valor deve ser maior que zero: \"" + texto + "\".");
-            }
-            if (valor.compareTo(VALOR_MAX) > 0) {
-                throw new IllegalArgumentException("valor acima do máximo permitido: \"" + texto + "\".");
-            }
-            return valor;
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("valor inválido: \"" + texto + "\".");
+        if (!VALOR_FORMATO.matcher(limpo).matches()) {
+            throw new IllegalArgumentException("valor inválido: \"" + texto
+                    + "\" (use por exemplo 50,90 ou 1.200,50).");
         }
+        String normalizado;
+        if (limpo.contains(",")) {
+            normalizado = limpo.replace(".", "").replace(",", ".");
+        } else if (limpo.matches("\\d{1,3}(\\.\\d{3})+")) {
+            normalizado = limpo.replace(".", ""); // pt-BR thousands: 1.200 = 1200
+        } else {
+            normalizado = limpo;
+        }
+        BigDecimal valor = new BigDecimal(normalizado).setScale(2, RoundingMode.HALF_UP);
+        if (valor.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("valor deve ser maior que zero: \"" + texto + "\".");
+        }
+        if (valor.compareTo(VALOR_MAX) > 0) {
+            throw new IllegalArgumentException("valor acima do máximo permitido: \"" + texto + "\".");
+        }
+        return valor;
     }
 
     private LocalDate parseData(String texto) {
         String limpo = texto.trim();
         try {
-            return limpo.contains("/")
-                    ? LocalDate.parse(limpo, DATA_BR)
-                    : LocalDate.parse(limpo);
+            if (limpo.contains("/")) {
+                if (!DATA_BR_FORMATO.matcher(limpo).matches()) {
+                    throw new DateTimeParseException("formato", limpo, 0);
+                }
+                return LocalDate.parse(limpo, DATA_BR);
+            }
+            return LocalDate.parse(limpo);
         } catch (DateTimeParseException e) {
             throw new IllegalArgumentException(
                     "data inválida: \"" + texto + "\" (use YYYY-MM-DD ou DD/MM/YYYY).");
@@ -195,7 +228,8 @@ public class TransacaoCsvService {
         for (String obrigatoria : List.of("tipo", "valor", "data")) {
             if (!colunas.containsKey(obrigatoria)) {
                 throw new IllegalArgumentException(
-                        "Cabeçalho CSV deve conter as colunas tipo,descricao,categoria,valor,data.");
+                        "Cabeçalho CSV deve conter ao menos as colunas tipo, valor e data "
+                        + "(descricao e categoria são opcionais).");
             }
         }
         return colunas;
@@ -219,9 +253,14 @@ public class TransacaoCsvService {
     }
 
     private String removerGuardaFormula(String descricao) {
-        if (descricao.length() > 1 && descricao.charAt(0) == '\''
-                && "=+-@".indexOf(descricao.charAt(1)) >= 0) {
-            return descricao.substring(1);
+        if (descricao.length() > 1 && descricao.charAt(0) == '\'') {
+            String resto = descricao.substring(1).replaceFirst("^[ \\t\\r]+", "");
+            boolean formula = !resto.isEmpty() && "=+-@".indexOf(resto.charAt(0)) >= 0;
+            boolean literalComGuarda = resto.length() > 1 && resto.charAt(0) == '\''
+                    && "=+-@".indexOf(resto.charAt(1)) >= 0;
+            if (formula || literalComGuarda) {
+                return descricao.substring(1);
+            }
         }
         return descricao;
     }

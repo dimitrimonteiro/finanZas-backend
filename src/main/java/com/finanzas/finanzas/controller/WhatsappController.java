@@ -4,7 +4,6 @@ import com.finanzas.finanzas.model.VinculoWhatsapp;
 import com.finanzas.finanzas.repository.VinculoWhatsappRepository;
 import com.finanzas.finanzas.security.UsuarioAtual;
 import com.finanzas.finanzas.service.CodigoVinculoService;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,11 +18,14 @@ import java.util.Optional;
 @RequestMapping("/api/whatsapp")
 public class WhatsappController {
 
-    @Autowired
-    private VinculoWhatsappRepository vinculoRepository;
+    private final VinculoWhatsappRepository vinculoRepository;
+    private final CodigoVinculoService codigoService;
 
-    @Autowired
-    private CodigoVinculoService codigoService;
+    public WhatsappController(VinculoWhatsappRepository vinculoRepository,
+                              CodigoVinculoService codigoService) {
+        this.vinculoRepository = vinculoRepository;
+        this.codigoService = codigoService;
+    }
 
     @PostMapping("/codigo")
     public Map<String, Object> gerarCodigo() {
@@ -62,7 +64,7 @@ public class WhatsappController {
             return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(Map.of("erro", "muitas_tentativas"));
         }
 
-        Optional<String> userId = codigoService.consumir(body.get("codigo"));
+        Optional<String> userId = codigoService.consumir(body == null ? null : body.get("codigo"));
         if (userId.isEmpty()) {
             codigoService.registrarFalha(whatsappId);
             return ResponseEntity.badRequest().body(Map.of("erro", "codigo_invalido"));

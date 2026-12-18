@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -29,7 +30,7 @@ public class CodigoVinculoService {
     private final Map<String, Registro> codigos = new ConcurrentHashMap<>();
     private final Map<String, Deque<Instant>> falhas = new HashMap<>();
 
-    public String gerar(String userId) {
+    public synchronized String gerar(String userId) {
         limpar();
         codigos.values().removeIf(r -> r.userId().equals(userId));
 
@@ -48,7 +49,7 @@ public class CodigoVinculoService {
 
     public Optional<String> consumir(String codigo) {
         if (codigo == null) return Optional.empty();
-        Registro registro = codigos.remove(codigo.trim().toUpperCase());
+        Registro registro = codigos.remove(codigo.trim().toUpperCase(Locale.ROOT));
         if (registro == null || registro.expiraEm().isBefore(Instant.now())) return Optional.empty();
         return Optional.of(registro.userId());
     }

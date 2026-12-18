@@ -4,7 +4,6 @@ import com.finanzas.finanzas.model.Saida;
 import com.finanzas.finanzas.repository.SaidaRepository;
 import com.finanzas.finanzas.security.UsuarioAtual;
 import jakarta.validation.Valid;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -18,8 +17,11 @@ import java.util.Map;
 @RequestMapping("/api/saidas")
 public class SaidaController {
 
-    @Autowired
-    private SaidaRepository saidaRepository;
+    private final SaidaRepository saidaRepository;
+
+    public SaidaController(SaidaRepository saidaRepository) {
+        this.saidaRepository = saidaRepository;
+    }
 
     @GetMapping
     public List<Saida> getAllSaidas() {

@@ -8,13 +8,13 @@ import com.finanzas.finanzas.repository.RecorrenteTransacaoRepository;
 import com.finanzas.finanzas.repository.SaidaRepository;
 import com.finanzas.finanzas.security.UsuarioAtual;
 import jakarta.validation.Valid;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -23,14 +23,20 @@ import java.util.Map;
 @RequestMapping("/api/recorrentes")
 public class RecorrenteTransacaoController {
 
-    @Autowired
-    private RecorrenteTransacaoRepository recorrenteRepository;
+    private final RecorrenteTransacaoRepository recorrenteRepository;
+    private final EntradaRepository entradaRepository;
+    private final SaidaRepository saidaRepository;
+    private final Clock clock;
 
-    @Autowired
-    private EntradaRepository entradaRepository;
-
-    @Autowired
-    private SaidaRepository saidaRepository;
+    public RecorrenteTransacaoController(RecorrenteTransacaoRepository recorrenteRepository,
+                                         EntradaRepository entradaRepository,
+                                         SaidaRepository saidaRepository,
+                                         Clock clock) {
+        this.recorrenteRepository = recorrenteRepository;
+        this.entradaRepository = entradaRepository;
+        this.saidaRepository = saidaRepository;
+        this.clock = clock;
+    }
 
     @GetMapping
     public List<RecorrenteTransacao> getAll() {
@@ -55,7 +61,9 @@ public class RecorrenteTransacaoController {
         r.setCategoriaSaida(detalhes.getCategoriaSaida());
         r.setSalario(detalhes.getSalario());
         r.setDiaVencimento(detalhes.getDiaVencimento());
-        r.setAtiva(detalhes.getAtiva());
+        // Omitting ativa on update keeps the current state instead of
+        // silently deactivating the template.
+        if (detalhes.getAtiva() != null) r.setAtiva(detalhes.getAtiva());
         return recorrenteRepository.save(r);
     }
 
@@ -70,7 +78,7 @@ public class RecorrenteTransacaoController {
     public Map<String, Object> gerar() {
         String userId = UsuarioAtual.uid();
         List<RecorrenteTransacao> ativas = recorrenteRepository.findByUserIdAndAtivaTrue(userId);
-        LocalDate hoje = LocalDate.now();
+        LocalDate hoje = LocalDate.now(clock);
         LocalDate inicioMes = hoje.withDayOfMonth(1);
         LocalDate fimMes = hoje.withDayOfMonth(hoje.lengthOfMonth());
 

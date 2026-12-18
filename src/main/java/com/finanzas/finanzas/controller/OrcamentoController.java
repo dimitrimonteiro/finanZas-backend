@@ -4,7 +4,6 @@ import com.finanzas.finanzas.model.Orcamento;
 import com.finanzas.finanzas.repository.OrcamentoRepository;
 import com.finanzas.finanzas.security.UsuarioAtual;
 import jakarta.validation.Valid;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -20,8 +19,11 @@ public class OrcamentoController {
     private static final Set<String> CATEGORIAS = Set.of(
             "moradia", "alimentacao", "transporte", "lazer", "saude", "educacao", "assinaturas", "outros");
 
-    @Autowired
-    private OrcamentoRepository orcamentoRepository;
+    private final OrcamentoRepository orcamentoRepository;
+
+    public OrcamentoController(OrcamentoRepository orcamentoRepository) {
+        this.orcamentoRepository = orcamentoRepository;
+    }
 
     @GetMapping
     public List<Orcamento> getAll() {

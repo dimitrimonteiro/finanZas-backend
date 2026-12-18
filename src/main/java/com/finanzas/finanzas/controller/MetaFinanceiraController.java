@@ -6,9 +6,10 @@ import com.finanzas.finanzas.repository.MetaFinanceiraRepository;
 import com.finanzas.finanzas.repository.SaidaRepository;
 import com.finanzas.finanzas.security.UsuarioAtual;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,21 +17,35 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.text.NumberFormat;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/metas")
 public class MetaFinanceiraController {
 
-    @Autowired
-    private MetaFinanceiraRepository metaFinanceiraRepository;
+    private final MetaFinanceiraRepository metaFinanceiraRepository;
+    private final SaidaRepository saidaRepository;
+    private final Clock clock;
 
-    @Autowired
-    private SaidaRepository saidaRepository;
+    public MetaFinanceiraController(MetaFinanceiraRepository metaFinanceiraRepository,
+                                    SaidaRepository saidaRepository,
+                                    Clock clock) {
+        this.metaFinanceiraRepository = metaFinanceiraRepository;
+        this.saidaRepository = saidaRepository;
+        this.clock = clock;
+    }
 
     public record AporteRequest(
-            @NotNull @DecimalMin("0.01") BigDecimal valor,
+            @NotNull(message = "é obrigatório")
+            @DecimalMin(value = "0.01", message = "deve ser maior que zero")
+            @DecimalMax(value = "999999999.99", message = "acima do máximo permitido")
+            @Digits(integer = 9, fraction = 2, message = "deve ter no máximo 2 casas decimais")
+            BigDecimal valor,
             LocalDate data,
             String descricao) {}
 
@@ -95,11 +110,14 @@ public class MetaFinanceiraController {
         BigDecimal restante = meta.getValorObjetivo().subtract(atual);
 
         if (restante.compareTo(BigDecimal.ZERO) <= 0) {
-            return ResponseEntity.badRequest().body("Esta meta já foi alcançada.");
+            return ResponseEntity.badRequest()
+                    .body(Map.of("erro", "Esta meta já foi alcançada.", "status", 400));
         }
         if (req.valor().compareTo(restante) > 0) {
-            return ResponseEntity.badRequest()
-                    .body("O aporte não pode ser maior que o valor que falta para a meta (R$ " + restante.toPlainString() + ").");
+            String falta = NumberFormat.getCurrencyInstance(Locale.forLanguageTag("pt-BR")).format(restante);
+            return ResponseEntity.badRequest().body(Map.of(
+                    "erro", "O aporte não pode ser maior que o valor que falta para a meta (" + falta + ").",
+                    "status", 400));
         }
 
         String obs = req.descricao() != null ? req.descricao().trim() : "";
@@ -108,7 +126,7 @@ public class MetaFinanceiraController {
         Saida saida = new Saida();
         saida.setDescricao("Aporte: " + meta.getNomeMeta() + (obs.isEmpty() ? "" : " - " + obs));
         saida.setValor(req.valor());
-        saida.setData(req.data() != null ? req.data() : LocalDate.now());
+        saida.setData(req.data() != null ? req.data() : LocalDate.now(clock));
         saida.setTipo("aporte");
         saida.setCategoria("metas");
         saida.setUserId(userId);

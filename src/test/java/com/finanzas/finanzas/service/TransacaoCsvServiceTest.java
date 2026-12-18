@@ -76,8 +76,9 @@ class TransacaoCsvServiceTest {
                 saida,Data ruim,outros,10,2026-13-40
                 saida,Negativo,outros,-5,2026-12-15
                 """);
-        assertEquals(1, r.validas().size());
-        assertEquals(6, r.erros().size());
+        // The "metas" row is valid (imports as outros); the rest are errors.
+        assertEquals(2, r.validas().size());
+        assertEquals(5, r.erros().size());
         assertEquals(3, r.erros().get(0).linha());
         assertTrue(r.erros().stream().anyMatch(e -> e.motivo().contains("categoria")));
     }
@@ -90,6 +91,59 @@ class TransacaoCsvServiceTest {
                 """);
         assertEquals(List.of(), r.erros());
         assertEquals("outros", r.validas().get(0).categoria());
+    }
+
+    @Test
+    void dataInexistenteEhErroENaoEhAjustada() {
+        // Regression: 31/02/2026 used to import silently as 2026-02-28.
+        ResultadoAnalise r = csv.analisar("""
+                tipo,descricao,categoria,valor,data
+                saida,Mercado,alimentacao,50.90,31/02/2026
+                saida,Mercado,alimentacao,50.90,5/1/26
+                """);
+        assertEquals(0, r.validas().size());
+        assertEquals(2, r.erros().size());
+    }
+
+    @Test
+    void valorEstritoSemArredondamento() {
+        ResultadoAnalise r = csv.analisar("""
+                tipo;descricao;categoria;valor;data
+                saida;Mercado;alimentacao;1.200;2026-12-01
+                saida;Mercado;alimentacao;50,999;2026-12-01
+                saida;Mercado;alimentacao;1e3;2026-12-01
+                """);
+        // pt-BR thousands: 1.200 = 1200; 50,999 is rejected, not rounded to 51.
+        assertEquals(1, r.validas().size());
+        assertEquals(new BigDecimal("1200.00"), r.validas().get(0).valor());
+        assertEquals(2, r.erros().size());
+    }
+
+    @Test
+    void aporteExportadoReimportaComoOutros() {
+        // Export writes categoria=metas for goal contributions; importing
+        // that file back must preserve the amount instead of skipping it.
+        String exportado = csv.gerar(List.of(new TransacaoCsv(
+                TipoLancamento.SAIDA, "Aporte: Viagem", "metas",
+                new BigDecimal("500.00"), LocalDate.of(2026, 12, 1))));
+        ResultadoAnalise r = csv.analisar(exportado);
+        assertEquals(List.of(), r.erros());
+        assertEquals("outros", r.validas().get(0).categoria());
+        assertEquals(new BigDecimal("500.00"), r.validas().get(0).valor());
+    }
+
+    @Test
+    void formulaComEspacosELiteralComAspaRoundTrip() {
+        List<TransacaoCsv> originais = List.of(
+                new TransacaoCsv(TipoLancamento.SAIDA, " =2+5", "outros",
+                        new BigDecimal("10.00"), LocalDate.of(2026, 12, 1)),
+                new TransacaoCsv(TipoLancamento.SAIDA, "'=literal", "outros",
+                        new BigDecimal("10.00"), LocalDate.of(2026, 12, 2)));
+        String conteudo = csv.gerar(originais);
+        assertTrue(conteudo.contains("' =2+5"));
+        ResultadoAnalise r = csv.analisar(conteudo);
+        assertEquals(List.of(), r.erros());
+        assertEquals(originais, r.validas());
     }
 
     @Test

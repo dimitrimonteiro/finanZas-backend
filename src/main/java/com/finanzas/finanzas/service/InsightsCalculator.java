@@ -59,7 +59,8 @@ public final class InsightsCalculator {
         Map<String, BigDecimal> gastoPorCategoria = agrupar(saidas);
         List<OrcamentoUso> usos = orcamentos.stream()
                 .map(o -> uso(o, gastoPorCategoria.getOrDefault(o.categoria(), BigDecimal.ZERO)))
-                .sorted(Comparator.comparing(OrcamentoUso::percentualUsado).reversed())
+                .sorted(Comparator.comparing(OrcamentoUso::percentualUsado,
+                        Comparator.nullsLast(Comparator.naturalOrder())).reversed())
                 .toList();
 
         BigDecimal compromissosRestantes = usos.stream()
@@ -115,16 +116,20 @@ public final class InsightsCalculator {
 
     private static OrcamentoUso uso(LimiteOrcamento orcamento, BigDecimal gasto) {
         BigDecimal limite = orcamento.limite();
+        // A zero limit (only reachable via legacy/manual data — the API
+        // requires >= 0.01) has no meaningful percentage: null when there
+        // is spending, and any spending at all exceeds it.
         BigDecimal percentual = limite.compareTo(BigDecimal.ZERO) == 0
-                ? BigDecimal.ZERO.setScale(2)
+                ? (gasto.compareTo(BigDecimal.ZERO) == 0 ? BigDecimal.ZERO.setScale(2) : null)
                 : gasto.divide(limite, 4, RoundingMode.HALF_UP)
                         .multiply(CEM)
                         .setScale(2, RoundingMode.HALF_UP);
         // Thresholds compare exact amounts, not the rounded percentage
         // (799.99 of 1000 displays as 80.00% but is still below 80%).
-        String status = limite.compareTo(BigDecimal.ZERO) > 0 && gasto.compareTo(limite) >= 0
+        String status = gasto.compareTo(limite) >= 0 && gasto.compareTo(BigDecimal.ZERO) > 0
                 ? "exceeded"
-                : gasto.multiply(CEM).compareTo(limite.multiply(LIMIAR_ALERTA)) >= 0
+                : limite.compareTo(BigDecimal.ZERO) > 0
+                        && gasto.multiply(CEM).compareTo(limite.multiply(LIMIAR_ALERTA)) >= 0
                         ? "warning" : "ok";
         return new OrcamentoUso(
                 orcamento.categoria(),

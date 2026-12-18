@@ -5,6 +5,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
@@ -25,9 +26,10 @@ public class Orcamento {
 
     private String categoria;
 
-    @NotNull
-    @DecimalMin("0.01")
-    @DecimalMax("999999999.99")
+    @NotNull(message = "é obrigatório")
+    @DecimalMin(value = "0.01", message = "deve ser maior que zero")
+    @DecimalMax(value = "999999999.99", message = "acima do máximo permitido")
+    @Digits(integer = 9, fraction = 2, message = "deve ter no máximo 2 casas decimais")
     private BigDecimal limite;
 
     private String userId;
