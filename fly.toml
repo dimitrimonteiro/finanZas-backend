@@ -1,6 +1,8 @@
 # Fly.io — FinanZas backend
 # Always-on single machine in São Paulo (gru), sized to fit the free
-# monthly credit: shared-cpu-1x with 1 GB RAM for the JVM.
+# monthly credit: shared-cpu-1x with 512 MB RAM (JVM tested healthy,
+# Spring started in 17.7s). Live machine is still in iad until moved
+# with flyctl; primary_region records the intended region.
 # Secrets are set with `fly secrets set` (never committed):
 #   DATABASE_URL, DATABASE_USERNAME, DATABASE_PASSWORD,
 #   FIREBASE_PROJECT_ID, CORS_ALLOWED_ORIGINS, BOT_API_KEY
@@ -32,4 +34,4 @@ primary_region = "gru"
 [[vm]]
   cpu_kind = "shared"
   cpus = 1
-  memory_mb = 1024
+  memory_mb = 512
