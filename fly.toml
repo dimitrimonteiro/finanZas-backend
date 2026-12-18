@@ -1,35 +1,33 @@
-# Fly.io — FinanZas backend
-# Always-on single machine in São Paulo (gru), sized to fit the free
-# monthly credit: shared-cpu-1x with 1 GB RAM for the JVM.
-# Secrets are set with `fly secrets set` (never committed):
-#   DATABASE_URL, DATABASE_USERNAME, DATABASE_PASSWORD,
-#   FIREBASE_PROJECT_ID, CORS_ALLOWED_ORIGINS, BOT_API_KEY
+# fly.toml app configuration file generated for finanzas-backend on 2026-12-18T19:50:34Z
+#
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
+#
 
-app = "finanzas-backend"
-primary_region = "gru"
+app = 'finanzas-backend'
+primary_region = 'iad'
 
 [build]
-  dockerfile = "Dockerfile"
+  dockerfile = 'Dockerfile'
 
 [env]
-  PORT = "8080"
-  JAVA_TOOL_OPTIONS = "-XX:MaxRAMPercentage=75.0"
+  JAVA_TOOL_OPTIONS = '-XX:MaxRAMPercentage=75.0'
+  PORT = '8080'
 
 [http_service]
   internal_port = 8080
   force_https = true
-  auto_stop_machines = "off"
+  auto_stop_machines = 'off'
   auto_start_machines = true
   min_machines_running = 1
 
   [[http_service.checks]]
-    grace_period = "60s"
-    interval = "30s"
-    method = "GET"
-    path = "/health"
-    timeout = "10s"
+    interval = '30s'
+    timeout = '10s'
+    grace_period = '1m0s'
+    method = 'GET'
+    path = '/health'
 
 [[vm]]
-  cpu_kind = "shared"
+  cpu_kind = 'shared'
   cpus = 1
   memory_mb = 1024
