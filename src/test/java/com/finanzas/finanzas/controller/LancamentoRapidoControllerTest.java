@@ -6,6 +6,7 @@ import com.finanzas.finanzas.model.Entrada;
 import com.finanzas.finanzas.model.Saida;
 import com.finanzas.finanzas.repository.EntradaRepository;
 import com.finanzas.finanzas.repository.SaidaRepository;
+import com.finanzas.finanzas.service.EspacoService;
 import com.finanzas.finanzas.service.InterpretadorLancamentoPorRegras;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,7 +46,7 @@ class LancamentoRapidoControllerTest {
                 LocalDate.of(2026, 12, 15).atStartOfDay(ZoneId.of("America/Sao_Paulo")).toInstant(),
                 ZoneId.of("America/Sao_Paulo"));
         controller = new LancamentoRapidoController(
-                new InterpretadorLancamentoPorRegras(clock), entradas, saidas);
+                new InterpretadorLancamentoPorRegras(clock), entradas, saidas, mock(EspacoService.class));
 
         var auth = new UsernamePasswordAuthenticationToken(
                 "user-1", null, List.of(new SimpleGrantedAuthority("ROLE_USER")));

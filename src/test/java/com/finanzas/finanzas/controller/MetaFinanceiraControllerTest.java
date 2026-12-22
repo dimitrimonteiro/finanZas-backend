@@ -4,6 +4,7 @@ import com.finanzas.finanzas.controller.MetaFinanceiraController.AporteRequest;
 import com.finanzas.finanzas.model.MetaFinanceira;
 import com.finanzas.finanzas.repository.MetaFinanceiraRepository;
 import com.finanzas.finanzas.repository.SaidaRepository;
+import com.finanzas.finanzas.service.EspacoService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,8 +29,9 @@ import static org.mockito.Mockito.when;
 class MetaFinanceiraControllerTest {
 
     private final MetaFinanceiraRepository metaRepository = mock(MetaFinanceiraRepository.class);
+    private final EspacoService espacos = mock(EspacoService.class);
     private final MetaFinanceiraController controller = new MetaFinanceiraController(
-            metaRepository, mock(SaidaRepository.class),
+            metaRepository, mock(SaidaRepository.class), espacos,
             Clock.fixed(Instant.parse("2026-12-15T12:00:00Z"), ZoneId.of("America/Sao_Paulo")));
 
     @BeforeEach
@@ -50,7 +52,8 @@ class MetaFinanceiraControllerTest {
         meta.setValorObjetivo(new BigDecimal(objetivo));
         meta.setValorAtual(new BigDecimal(atual));
         meta.setUserId("user-1");
-        when(metaRepository.findByIdAndUserId(7L, "user-1")).thenReturn(Optional.of(meta));
+        when(metaRepository.findById(7L)).thenReturn(Optional.of(meta));
+        when(espacos.podeAcessar("user-1", "user-1", null)).thenReturn(true);
         return meta;
     }
 

@@ -5,6 +5,7 @@ import com.finanzas.finanzas.model.Saida;
 import com.finanzas.finanzas.repository.MetaFinanceiraRepository;
 import com.finanzas.finanzas.repository.SaidaRepository;
 import com.finanzas.finanzas.security.UsuarioAtual;
+import com.finanzas.finanzas.service.EspacoService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
@@ -30,13 +31,16 @@ public class MetaFinanceiraController {
 
     private final MetaFinanceiraRepository metaFinanceiraRepository;
     private final SaidaRepository saidaRepository;
+    private final EspacoService espacos;
     private final Clock clock;
 
     public MetaFinanceiraController(MetaFinanceiraRepository metaFinanceiraRepository,
                                     SaidaRepository saidaRepository,
+                                    EspacoService espacos,
                                     Clock clock) {
         this.metaFinanceiraRepository = metaFinanceiraRepository;
         this.saidaRepository = saidaRepository;
+        this.espacos = espacos;
         this.clock = clock;
     }
 
@@ -50,14 +54,19 @@ public class MetaFinanceiraController {
             String descricao) {}
 
     @GetMapping
-    public List<MetaFinanceira> getAllMetas() {
-        return metaFinanceiraRepository.findByUserId(UsuarioAtual.uid());
+    public List<MetaFinanceira> getAllMetas(@RequestParam(required = false) String escopo,
+                                            @RequestParam(required = false) Long espacoId) {
+        String userId = UsuarioAtual.uid();
+        EspacoService.Consulta consulta = espacos.resolverConsulta(userId, escopo, espacoId);
+        return metaFinanceiraRepository.findNoEscopo(userId, consulta.incluiPessoal(), consulta.espacoIds());
     }
 
     @PostMapping
     public MetaFinanceira createMeta(@Valid @RequestBody MetaFinanceira meta) {
+        String userId = UsuarioAtual.uid();
+        espacos.validarEspacoOpcional(userId, meta.getEspacoId());
         meta.setId(null);
-        meta.setUserId(UsuarioAtual.uid());
+        meta.setUserId(userId);
         if (meta.getValorAtual() == null) meta.setValorAtual(BigDecimal.ZERO);
         validarProgresso(meta.getValorAtual(), meta.getValorObjetivo());
         return metaFinanceiraRepository.save(meta);
@@ -74,15 +83,16 @@ public class MetaFinanceiraController {
         meta.setValorAtual(atual);
         meta.setDataLimite(detalhes.getDataLimite());
         meta.setCategoria(detalhes.getCategoria());
+        espacos.validarEspacoOpcional(UsuarioAtual.uid(), detalhes.getEspacoId());
+        meta.setEspacoId(detalhes.getEspacoId());
         return metaFinanceiraRepository.save(meta);
     }
 
     @Transactional
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteMeta(@PathVariable Long id) {
-        String userId = UsuarioAtual.uid();
         MetaFinanceira meta = buscar(id);
-        List<Saida> aportes = saidaRepository.findByUserIdAndMetaIdOrderByDataDesc(userId, id);
+        List<Saida> aportes = saidaRepository.findByMetaIdOrderByDataDesc(id);
         aportes.forEach(s -> {
             s.setMetaId(null);
             s.setTipo("variável");
@@ -97,7 +107,7 @@ public class MetaFinanceiraController {
     @GetMapping("/{id}/aportes")
     public List<Saida> listarAportes(@PathVariable Long id) {
         buscar(id);
-        return saidaRepository.findByUserIdAndMetaIdOrderByDataDesc(UsuarioAtual.uid(), id);
+        return saidaRepository.findByMetaIdOrderByDataDesc(id);
     }
 
     @Transactional
@@ -131,6 +141,7 @@ public class MetaFinanceiraController {
         saida.setCategoria("metas");
         saida.setUserId(userId);
         saida.setMetaId(id);
+        saida.setEspacoId(meta.getEspacoId()); // aporte herda o escopo da meta
         saidaRepository.save(saida);
 
         meta.setValorAtual(atual.add(req.valor()));
@@ -140,10 +151,9 @@ public class MetaFinanceiraController {
     @Transactional
     @DeleteMapping("/{id}/aportes/{saidaId}")
     public MetaFinanceira removerAporte(@PathVariable Long id, @PathVariable Long saidaId) {
-        String userId = UsuarioAtual.uid();
         MetaFinanceira meta = buscar(id);
 
-        Saida saida = saidaRepository.findByIdAndUserId(saidaId, userId)
+        Saida saida = saidaRepository.findById(saidaId)
                 .filter(s -> id.equals(s.getMetaId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Aporte não encontrado."));
 
@@ -156,7 +166,9 @@ public class MetaFinanceiraController {
     }
 
     private MetaFinanceira buscar(Long id) {
-        return metaFinanceiraRepository.findByIdAndUserId(id, UsuarioAtual.uid())
+        String userId = UsuarioAtual.uid();
+        return metaFinanceiraRepository.findById(id)
+                .filter(m -> espacos.podeAcessar(userId, m.getUserId(), m.getEspacoId()))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Meta não encontrada."));
     }
 

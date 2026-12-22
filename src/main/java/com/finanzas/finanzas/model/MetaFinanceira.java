@@ -47,6 +47,12 @@ public class MetaFinanceira {
     private String categoria;
 
     private String userId;
+    /**
+     * Optional shared space: {@code null} = personal record of {@code userId};
+     * a value = shared with every member of that space (see
+     * {@code EspacoCompartilhado}). {@code userId} keeps who created it.
+     */
+    private Long espacoId;
 
     @Column(name = "criado_em", updatable = false)
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
@@ -117,4 +123,7 @@ public class MetaFinanceira {
     public void setCriadoEm(LocalDateTime criadoEm) {
         this.criadoEm = criadoEm;
     }
+    public Long getEspacoId() { return espacoId; }
+
+    public void setEspacoId(Long espacoId) { this.espacoId = espacoId; }
 }

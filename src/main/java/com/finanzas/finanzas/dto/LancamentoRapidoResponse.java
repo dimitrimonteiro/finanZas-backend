@@ -14,4 +14,5 @@ public record LancamentoRapidoResponse(
         BigDecimal valor,
         String categoria,
         String descricao,
-        LocalDate data) {}
+        LocalDate data,
+        Long espacoId) {}

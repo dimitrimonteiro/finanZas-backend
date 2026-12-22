@@ -4,6 +4,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.server.ResponseStatusException;
 
 public final class UsuarioAtual {
@@ -19,6 +20,23 @@ public final class UsuarioAtual {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Acesso negado.");
         }
         return auth.getName();
+    }
+
+    /** JWT {@code email} claim, or {@code null} (bot auth / tokens without it). */
+    public static String email() {
+        return claim("email");
+    }
+
+    /** JWT {@code name} claim, or {@code null}. Display only. */
+    public static String nome() {
+        return claim("name");
+    }
+
+    private static String claim(String nome) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !(auth.getPrincipal() instanceof Jwt jwt)) return null;
+        String valor = jwt.getClaimAsString(nome);
+        return valor != null && !valor.isBlank() ? valor : null;
     }
 
     public static boolean ehBot() {

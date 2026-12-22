@@ -131,6 +131,51 @@ an explanation instead of guessing.
 | `DELETE` | `/api/recorrentes/{id}` | Delete a recurring template |
 | `POST` | `/api/recorrentes/gerar` | Materialize this month's recurring transactions (idempotent) |
 
+### Shared spaces (couple/family)
+
+A shared space groups members (`DONO` + `MEMBRO`s) who see and edit the
+same records. `Entrada`, `Saida` and `MetaFinanceira` carry an optional
+`espacoId`: `null` is a personal record, a value shares it with every
+member of that space (`userId` still records who created it). Goal
+contributions inherit the goal's `espacoId`. Creating/updating a record
+with an `espacoId` the caller does not belong to returns 404, as does any
+access to a space/record the caller is not part of (existence is not
+leaked). Only the owner invites, removes members, renames or deletes the
+space. When a member leaves or is removed, shared records stay in the
+space; when the owner leaves, ownership passes to the oldest member, and
+deleting a space (or the sole owner leaving) turns its records back into
+personal records of their creators instead of deleting them.
+
+Invites are single-use codes (`XXXX-XXXX`, 7 days, only the SHA-256 hash
+is stored; the plaintext is returned once at creation), optionally bound
+to an e-mail — then only that account (JWT `email` claim) can accept.
+Accept errors: 404 unknown code, 410 expired, 409 already used/revoked or
+already a member, 403 invite addressed to another e-mail.
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/espacos` | List my spaces (`papel`, `dono`, `totalMembros`) |
+| `POST` | `/api/espacos` | Create a space (`{"nome": "..."}`), caller becomes `DONO` |
+| `GET` | `/api/espacos/{id}` | Space detail (members only) |
+| `PUT` | `/api/espacos/{id}` | Rename (owner only) |
+| `DELETE` | `/api/espacos/{id}` | Delete (owner only; records revert to personal) |
+| `GET` | `/api/espacos/{id}/membros` | List members (`userId`, `email`, `nome`, `papel`, `voce`) |
+| `DELETE` | `/api/espacos/{id}/membros/{userId}` | Remove a member (owner only) |
+| `POST` | `/api/espacos/{id}/sair` | Leave the space |
+| `POST` | `/api/espacos/{id}/convites` | Create invite (`{"email": "..."}` optional; owner only) → includes `codigo` once |
+| `GET` | `/api/espacos/{id}/convites` | List invites (owner only; `codigo` always null) |
+| `DELETE` | `/api/espacos/{id}/convites/{conviteId}` | Revoke an invite (owner only) |
+| `GET` | `/api/espacos/convites/pendentes` | Pending invites addressed to my e-mail |
+| `POST` | `/api/espacos/convites/aceitar` | Accept an invite (`{"codigo": "XXXX-XXXX"}`) |
+
+List/total endpoints (`/api/entradas`, `/api/saidas`, `/api/metas`, their
+`/total`s, `/api/insights/resumo`, `/api/insights/projecao`) accept
+`?escopo=pessoal|compartilhado|tudo` (default `tudo` = personal + shared,
+identical to the old behaviour for users without a space) and
+`?espacoId={id}` to narrow to one space. Budgets, recurring templates,
+cards, alerts, CSV export/import and undo remain personal (creator-scoped).
+Quick-add also accepts an optional `espacoId`.
+
 ### Insights and CSV portability
 
 | Method | Endpoint | Description |

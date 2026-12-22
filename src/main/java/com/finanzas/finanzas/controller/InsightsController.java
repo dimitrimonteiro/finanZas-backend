@@ -10,6 +10,7 @@ import com.finanzas.finanzas.repository.EntradaRepository;
 import com.finanzas.finanzas.repository.OrcamentoRepository;
 import com.finanzas.finanzas.repository.SaidaRepository;
 import com.finanzas.finanzas.security.UsuarioAtual;
+import com.finanzas.finanzas.service.EspacoService;
 import com.finanzas.finanzas.service.InsightsCalculator;
 import com.finanzas.finanzas.service.InsightsCalculator.Lancamento;
 import com.finanzas.finanzas.service.InsightsCalculator.LimiteOrcamento;
@@ -30,6 +31,11 @@ import java.util.List;
  * (defaults to the current month). Everything is scoped to the current
  * user — web JWT or linked WhatsApp bot — and the aggregation itself lives
  * in the pure {@link InsightsCalculator}.
+ *
+ * <p>Both endpoints accept {@code ?escopo=pessoal|compartilhado|tudo}
+ * (default {@code tudo}) and {@code ?espacoId=}. Budgets and recurring
+ * transactions are personal-only, so they only count when the scope
+ * includes personal records.
  */
 @RestController
 @RequestMapping("/api/insights")
@@ -39,48 +45,59 @@ public class InsightsController {
     private final SaidaRepository saidaRepository;
     private final OrcamentoRepository orcamentoRepository;
     private final RecorrenteTransacaoRepository recorrenteRepository;
+    private final EspacoService espacos;
     private final Clock clock;
 
     public InsightsController(EntradaRepository entradaRepository,
                               SaidaRepository saidaRepository,
                               OrcamentoRepository orcamentoRepository,
                               RecorrenteTransacaoRepository recorrenteRepository,
+                              EspacoService espacos,
                               Clock clock) {
         this.entradaRepository = entradaRepository;
         this.saidaRepository = saidaRepository;
         this.orcamentoRepository = orcamentoRepository;
         this.recorrenteRepository = recorrenteRepository;
+        this.espacos = espacos;
         this.clock = clock;
     }
 
     @GetMapping("/resumo")
-    public InsightsResponse resumo(@RequestParam(required = false) String mes) {
+    public InsightsResponse resumo(@RequestParam(required = false) String mes,
+                                   @RequestParam(required = false) String escopo,
+                                   @RequestParam(required = false) Long espacoId) {
         String userId = UsuarioAtual.uid();
+        EspacoService.Consulta consulta = espacos.resolverConsulta(userId, escopo, espacoId);
         YearMonth mesAtual = parseMes(mes);
         YearMonth mesAnterior = mesAtual.minusMonths(1);
 
-        List<LimiteOrcamento> orcamentos = orcamentoRepository.findByUserId(userId).stream()
-                .map(o -> new LimiteOrcamento(o.getCategoria(), o.getLimite()))
-                .toList();
+        List<LimiteOrcamento> orcamentos = !consulta.incluiPessoal() ? List.of()
+                : orcamentoRepository.findByUserId(userId).stream()
+                        .map(o -> new LimiteOrcamento(o.getCategoria(), o.getLimite()))
+                        .toList();
 
         return InsightsCalculator.calcular(
                 mesAtual,
-                entradas(userId, mesAtual),
-                saidas(userId, mesAtual),
-                entradas(userId, mesAnterior),
-                saidas(userId, mesAnterior),
+                entradas(userId, consulta, mesAtual),
+                saidas(userId, consulta, mesAtual),
+                entradas(userId, consulta, mesAnterior),
+                saidas(userId, consulta, mesAnterior),
                 orcamentos);
     }
 
     @GetMapping("/projecao")
-    public ProjecaoResponse projecao(@RequestParam(defaultValue = "6") int meses) {
+    public ProjecaoResponse projecao(@RequestParam(defaultValue = "6") int meses,
+                                     @RequestParam(required = false) String escopo,
+                                     @RequestParam(required = false) Long espacoId) {
         if (meses < 1 || meses > 24) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "meses deve estar entre 1 e 24.");
         String userId = UsuarioAtual.uid();
-        var entradas = entradaRepository.findByUserId(userId).stream()
+        EspacoService.Consulta consulta = espacos.resolverConsulta(userId, escopo, espacoId);
+        var entradas = entradaRepository.findNoEscopo(userId, consulta.incluiPessoal(), consulta.espacoIds()).stream()
             .map(e -> new ProjecaoCalculator.Lanc(e.getData(), e.getValor())).toList();
-        var saidas = saidaRepository.findByUserId(userId).stream()
+        var saidas = saidaRepository.findNoEscopo(userId, consulta.incluiPessoal(), consulta.espacoIds()).stream()
             .map(e -> new ProjecaoCalculator.Lanc(e.getData(), e.getValor())).toList();
-        var recorrentes = recorrenteRepository.findByUserIdAndAtivaTrue(userId).stream()
+        var recorrentes = !consulta.incluiPessoal() ? List.<ProjecaoCalculator.Recorrente>of()
+            : recorrenteRepository.findByUserIdAndAtivaTrue(userId).stream()
             .map(r -> new ProjecaoCalculator.Recorrente(r.getTipoTransacao(), r.getValor(), r.getDiaVencimento())).toList();
         return ProjecaoCalculator.calcular(java.time.LocalDate.now(clock), meses, entradas, saidas, recorrentes);
     }
@@ -100,17 +117,19 @@ public class InsightsController {
         }
     }
 
-    private List<Lancamento> entradas(String userId, YearMonth mes) {
+    private List<Lancamento> entradas(String userId, EspacoService.Consulta consulta, YearMonth mes) {
         return entradaRepository
-                .findByUserIdAndDataBetween(userId, mes.atDay(1), mes.atEndOfMonth())
+                .findNoEscopoEDataBetween(userId, consulta.incluiPessoal(), consulta.espacoIds(),
+                        mes.atDay(1), mes.atEndOfMonth())
                 .stream()
                 .map((Entrada e) -> new Lancamento(e.getCategoria(), e.getValor()))
                 .toList();
     }
 
-    private List<Lancamento> saidas(String userId, YearMonth mes) {
+    private List<Lancamento> saidas(String userId, EspacoService.Consulta consulta, YearMonth mes) {
         return saidaRepository
-                .findByUserIdAndDataBetween(userId, mes.atDay(1), mes.atEndOfMonth())
+                .findNoEscopoEDataBetween(userId, consulta.incluiPessoal(), consulta.espacoIds(),
+                        mes.atDay(1), mes.atEndOfMonth())
                 .stream()
                 .map((Saida s) -> new Lancamento(s.getCategoria(), s.getValor()))
                 .toList();

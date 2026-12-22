@@ -48,6 +48,12 @@ public class Entrada {
     @JsonProperty(access = JsonProperty.Access.READ_ONLY)
     private LocalDateTime criadoEm = LocalDateTime.now();
     private String userId;
+    /**
+     * Optional shared space: {@code null} = personal record of {@code userId};
+     * a value = shared with every member of that space (see
+     * {@code EspacoCompartilhado}). {@code userId} keeps who created it.
+     */
+    private Long espacoId;
 
     public Entrada() {}
 
@@ -110,4 +116,7 @@ public class Entrada {
     public LocalDateTime getCriadoEm() { return criadoEm; }
 
     public void setCriadoEm(LocalDateTime criadoEm) { this.criadoEm = criadoEm; }
+    public Long getEspacoId() { return espacoId; }
+
+    public void setEspacoId(Long espacoId) { this.espacoId = espacoId; }
 }

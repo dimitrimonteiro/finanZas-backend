@@ -3,6 +3,9 @@ package com.finanzas.finanzas.repository;
 import com.finanzas.finanzas.model.Saida;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import java.util.Collection;
+import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
@@ -28,4 +31,37 @@ public interface SaidaRepository extends JpaRepository<Saida, Long> {
 
     Optional<Saida> findByIdAndUserId(Long id, String userId);
     List<Saida> findByUserIdAndCartaoIdOrderByDataAsc(String userId, Long cartaoId);
+
+
+    /** Scope query; see {@code EntradaRepository.findNoEscopo}. */
+    @Query("SELECT s FROM Saida s WHERE "
+            + "(:incluiPessoal = true AND s.userId = :userId AND s.espacoId IS NULL) "
+            + "OR s.espacoId IN :espacoIds")
+    List<Saida> findNoEscopo(@Param("userId") String userId,
+                             @Param("incluiPessoal") boolean incluiPessoal,
+                             @Param("espacoIds") Collection<Long> espacoIds);
+
+    @Query("SELECT COALESCE(SUM(s.valor), 0) FROM Saida s WHERE "
+            + "(:incluiPessoal = true AND s.userId = :userId AND s.espacoId IS NULL) "
+            + "OR s.espacoId IN :espacoIds")
+    BigDecimal sumNoEscopo(@Param("userId") String userId,
+                           @Param("incluiPessoal") boolean incluiPessoal,
+                           @Param("espacoIds") Collection<Long> espacoIds);
+
+    @Query("SELECT s FROM Saida s WHERE s.data BETWEEN :inicio AND :fim AND ("
+            + "(:incluiPessoal = true AND s.userId = :userId AND s.espacoId IS NULL) "
+            + "OR s.espacoId IN :espacoIds)")
+    List<Saida> findNoEscopoEDataBetween(@Param("userId") String userId,
+                                         @Param("incluiPessoal") boolean incluiPessoal,
+                                         @Param("espacoIds") Collection<Long> espacoIds,
+                                         @Param("inicio") java.time.LocalDate inicio,
+                                         @Param("fim") java.time.LocalDate fim);
+
+    /** All contributions of a goal, whoever made them (shared goals). */
+    List<Saida> findByMetaIdOrderByDataDesc(Long metaId);
+
+    /** Space deleted/owner left alone: records revert to personal. */
+    @Modifying
+    @Query("UPDATE Saida s SET s.espacoId = null WHERE s.espacoId = :espacoId")
+    int limparEspacoId(@Param("espacoId") Long espacoId);
 }

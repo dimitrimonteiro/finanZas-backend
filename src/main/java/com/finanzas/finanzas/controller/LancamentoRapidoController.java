@@ -7,6 +7,7 @@ import com.finanzas.finanzas.model.Saida;
 import com.finanzas.finanzas.repository.EntradaRepository;
 import com.finanzas.finanzas.repository.SaidaRepository;
 import com.finanzas.finanzas.security.UsuarioAtual;
+import com.finanzas.finanzas.service.EspacoService;
 import com.finanzas.finanzas.service.InterpretadorLancamento;
 import com.finanzas.finanzas.service.LancamentoInterpretado;
 import com.finanzas.finanzas.service.LancamentoInvalidoException;
@@ -35,27 +36,31 @@ public class LancamentoRapidoController {
     private final InterpretadorLancamento interpretador;
     private final EntradaRepository entradaRepository;
     private final SaidaRepository saidaRepository;
+    private final EspacoService espacos;
 
     public LancamentoRapidoController(InterpretadorLancamento interpretador,
                                       EntradaRepository entradaRepository,
-                                      SaidaRepository saidaRepository) {
+                                      SaidaRepository saidaRepository,
+                                      EspacoService espacos) {
         this.interpretador = interpretador;
         this.entradaRepository = entradaRepository;
         this.saidaRepository = saidaRepository;
+        this.espacos = espacos;
     }
 
     @PostMapping("/rapido")
     public LancamentoRapidoResponse rapido(@RequestBody LancamentoRapidoRequest request) {
         String userId = UsuarioAtual.uid();
+        espacos.validarEspacoOpcional(userId, request.espacoId());
         LancamentoInterpretado lancamento = interpretar(request);
 
         if (!request.confirmado()) {
-            return resposta(false, null, lancamento);
+            return resposta(false, null, lancamento, request.espacoId());
         }
         Long id = lancamento.tipo() == TipoLancamento.ENTRADA
-                ? salvarEntrada(lancamento, userId)
-                : salvarSaida(lancamento, userId);
-        return resposta(true, id, lancamento);
+                ? salvarEntrada(lancamento, userId, request.espacoId())
+                : salvarSaida(lancamento, userId, request.espacoId());
+        return resposta(true, id, lancamento, request.espacoId());
     }
 
     private LancamentoInterpretado interpretar(LancamentoRapidoRequest request) {
@@ -69,7 +74,7 @@ public class LancamentoRapidoController {
         }
     }
 
-    private Long salvarEntrada(LancamentoInterpretado lancamento, String userId) {
+    private Long salvarEntrada(LancamentoInterpretado lancamento, String userId, Long espacoId) {
         Entrada entrada = new Entrada();
         entrada.setDescricao(lancamento.descricao());
         entrada.setValor(lancamento.valor());
@@ -77,10 +82,11 @@ public class LancamentoRapidoController {
         entrada.setCategoria(lancamento.categoria());
         entrada.setSalario("salario".equals(lancamento.categoria()));
         entrada.setUserId(userId);
+        entrada.setEspacoId(espacoId);
         return entradaRepository.save(entrada).getId();
     }
 
-    private Long salvarSaida(LancamentoInterpretado lancamento, String userId) {
+    private Long salvarSaida(LancamentoInterpretado lancamento, String userId, Long espacoId) {
         Saida saida = new Saida();
         saida.setDescricao(lancamento.descricao());
         saida.setValor(lancamento.valor());
@@ -88,11 +94,14 @@ public class LancamentoRapidoController {
         saida.setCategoria(lancamento.categoria());
         saida.setTipo("variável");
         saida.setUserId(userId);
+        saida.setEspacoId(espacoId);
         return saidaRepository.save(saida).getId();
     }
 
-    private LancamentoRapidoResponse resposta(boolean confirmado, Long id, LancamentoInterpretado l) {
+    private LancamentoRapidoResponse resposta(boolean confirmado, Long id, LancamentoInterpretado l,
+                                              Long espacoId) {
         return new LancamentoRapidoResponse(
-                confirmado, id, l.tipo().valorApi(), l.valor(), l.categoria(), l.descricao(), l.data());
+                confirmado, id, l.tipo().valorApi(), l.valor(), l.categoria(), l.descricao(), l.data(),
+                espacoId);
     }
 }
