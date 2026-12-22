@@ -34,8 +34,9 @@ Highlights:
 
 ## Authentication
 
-Every `/api/**` route requires authentication; there is no public endpoint
-besides CORS preflight and `/error`.
+Every `/api/**` route requires authentication; the only public endpoints
+are CORS preflight, `/error`, `/health` and the HMAC-validated Mercado
+Pago webhook (`POST /api/assinatura/webhook`).
 
 **Web clients** send a Firebase ID token:
 
@@ -214,6 +215,29 @@ fixed/variable type and recurring-template links are not part of the CSV
 format. Uploads are limited to 2 MB / 5,000 rows, and an import is
 transactional (all valid rows land together or none do). Re-importing the
 same file duplicates its rows — there is no deduplication.
+
+### Pro plan / billing
+
+Pro is **R$ 9,90/month** or **R$ 79,90/year** (BRL), paid via Mercado Pago.
+Launch posture: `BILLING_ENFORCEMENT=false` (default) liberates Pro for
+everyone — gating (`AssinaturaService.temAcessoPro`/`exigirPro`) never
+blocks anyone until enforcement is turned on deliberately, and
+`PRO_ALLOWLIST` (comma-separated e-mails/UIDs) always has Pro even then.
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/assinatura` | Current plan, effective plan, prices, period end |
+| `POST` | `/api/assinatura/checkout` | Start checkout (`{"periodo":"MENSAL"|"ANUAL"}`) |
+| `POST` | `/api/assinatura/cancelar` | Cancel (access kept until period end; idempotent) |
+| `POST` | `/api/assinatura/webhook` | Mercado Pago webhook (public, HMAC-validated) |
+
+Checkout is a placeholder until a Mercado Pago account exists: without
+`MERCADOPAGO_ACCESS_TOKEN` it returns `503 {disponivel:false, ...}` and
+charges nothing; with a token it returns `501` until preapproval creation
+is wired and sandbox-tested. The webhook refuses to process anything
+without `MERCADOPAGO_WEBHOOK_SECRET`, and with one it validates the
+`x-signature` HMAC before applying any status — Pro is never granted on
+the client's word.
 
 ### WhatsApp link
 

@@ -1,0 +1,267 @@
+package com.finanzas.finanzas.service;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.finanzas.finanzas.dto.AssinaturaResponse;
+import com.finanzas.finanzas.model.Assinatura;
+import com.finanzas.finanzas.model.PeriodoAssinatura;
+import com.finanzas.finanzas.model.Plano;
+import com.finanzas.finanzas.model.StatusAssinatura;
+import com.finanzas.finanzas.repository.AssinaturaRepository;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * Pro plan (R$ 9,90/mês ou R$ 79,90/ano) via Mercado Pago.
+ *
+ * <p>Launch posture: {@code BILLING_ENFORCEMENT=false} (default) means
+ * everyone has Pro — gating never blocks anyone until billing is turned
+ * on deliberately. When enforcement is on, {@code PRO_ALLOWLIST}
+ * (comma-separated e-mails and/or Firebase UIDs) still always has Pro,
+ * so the owner is never locked out of their own product.
+ *
+ * <p>Checkout is a placeholder until a Mercado Pago account exists:
+ * without {@code MERCADOPAGO_ACCESS_TOKEN} it returns "indisponível".
+ * With a token it still does not charge — creating the preapproval
+ * (POST https://api.mercadopago.com/preapproval with reason, external_reference=userId,
+ * payer_email, back_url and auto_recurring {frequency, frequency_type,
+ * transaction_amount, currency_id=BRL}) is the remaining integration step,
+ * to be done and tested against a real/sandbox account. Nothing here
+ * grants Pro on the client's word: only a signature-validated webhook
+ * activates a subscription.
+ */
+@Service
+public class AssinaturaService {
+
+    private static final Logger log = LoggerFactory.getLogger(AssinaturaService.class);
+    static final String PROVEDOR = "MERCADO_PAGO";
+
+    private final AssinaturaRepository repository;
+    private final Clock clock;
+    private final boolean enforcement;
+    private final Set<String> allowlist;
+    private final String mercadoPagoAccessToken;
+    private final String mercadoPagoWebhookSecret;
+
+    public AssinaturaService(
+            AssinaturaRepository repository,
+            Clock clock,
+            @Value("${app.billing.enforcement:false}") boolean enforcement,
+            @Value("${app.billing.pro-allowlist:}") String proAllowlist,
+            @Value("${app.mercadopago.access-token:}") String mercadoPagoAccessToken,
+            @Value("${app.mercadopago.webhook-secret:}") String mercadoPagoWebhookSecret) {
+        this.repository = repository;
+        this.clock = clock;
+        this.enforcement = enforcement;
+        this.allowlist = Arrays.stream(proAllowlist.split(","))
+                .map(s -> s.trim().toLowerCase(Locale.ROOT))
+                .filter(s -> !s.isBlank())
+                .collect(Collectors.toUnmodifiableSet());
+        this.mercadoPagoAccessToken = mercadoPagoAccessToken;
+        this.mercadoPagoWebhookSecret = mercadoPagoWebhookSecret;
+    }
+
+    public AssinaturaResponse obter(String userId, String email) {
+        Assinatura assinatura = repository.findByUserId(userId).orElse(null);
+        return resposta(userId, email, assinatura);
+    }
+
+    /**
+     * Gating helper for Pro-only features. Call sites decide what to gate;
+     * nothing existing is gated yet, and with enforcement off (launch
+     * default) or an allowlisted user this always passes.
+     */
+    public boolean temAcessoPro(String userId, String email) {
+        if (!enforcement) return true;
+        if (naAllowlist(userId, email)) return true;
+        return repository.findByUserId(userId)
+                .map(this::vigente)
+                .orElse(false);
+    }
+
+    public void exigirPro(String userId, String email) {
+        if (!temAcessoPro(userId, email)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "Recurso do plano Pro. Assine para continuar.");
+        }
+    }
+
+    private boolean naAllowlist(String userId, String email) {
+        return (userId != null && allowlist.contains(userId.toLowerCase(Locale.ROOT)))
+                || (email != null && allowlist.contains(email.trim().toLowerCase(Locale.ROOT)));
+    }
+
+    /** Active, or cancelled but still inside the paid period. */
+    private boolean vigente(Assinatura a) {
+        if (a.getPlano() != Plano.PRO) return false;
+        Instant agora = clock.instant();
+        boolean dentroDoPeriodo =
+                a.getFimPeriodoAtual() == null || a.getFimPeriodoAtual().isAfter(agora);
+        return dentroDoPeriodo
+                && (a.getStatus() == StatusAssinatura.ATIVA
+                        || a.getStatus() == StatusAssinatura.CANCELADA);
+    }
+
+    /**
+     * Starts checkout. Placeholder: never charges. Returns a body the
+     * frontend can render as-is ({@code disponivel}, {@code mensagem},
+     * price) plus the HTTP status to use.
+     */
+    public CheckoutResultado checkout(String userId, String email, PeriodoAssinatura periodo) {
+        Map<String, Object> corpo = new LinkedHashMap<>();
+        corpo.put("provedor", PROVEDOR);
+        corpo.put("periodo", periodo.name());
+        corpo.put("valor", periodo.valor());
+        corpo.put("moeda", "BRL");
+        corpo.put("checkoutUrl", null);
+
+        if (mercadoPagoAccessToken == null || mercadoPagoAccessToken.isBlank()) {
+            corpo.put("disponivel", false);
+            corpo.put("mensagem",
+                    "Assinatura Pro ainda indisponível: pagamento não configurado. "
+                            + "No lançamento, o Pro está liberado para todos.");
+            return new CheckoutResultado(HttpStatus.SERVICE_UNAVAILABLE, corpo);
+        }
+        // Token present but preapproval creation is not wired yet (needs a
+        // real Mercado Pago account + sandbox test). Refuse rather than
+        // fake a checkout URL or grant Pro without payment.
+        log.warn("Checkout solicitado com token configurado, mas a criação de "
+                + "preapproval do Mercado Pago ainda não foi implementada.");
+        corpo.put("disponivel", false);
+        corpo.put("mensagem",
+                "Assinatura Pro ainda indisponível: integração de pagamento em configuração.");
+        return new CheckoutResultado(HttpStatus.NOT_IMPLEMENTED, corpo);
+    }
+
+    public record CheckoutResultado(HttpStatus status, Map<String, Object> corpo) {}
+
+    /**
+     * Cancels locally and keeps access until the end of the paid period.
+     * Idempotent: cancelling with no subscription just returns the
+     * current (free) state. Cancelling the preapproval at Mercado Pago
+     * (PUT /preapproval/{id} {"status":"cancelled"}) joins the checkout
+     * integration step; until then no real charge exists to stop.
+     */
+    @Transactional
+    public AssinaturaResponse cancelar(String userId, String email) {
+        Assinatura assinatura = repository.findByUserId(userId).orElse(null);
+        if (assinatura != null
+                && (assinatura.getStatus() == StatusAssinatura.ATIVA
+                        || assinatura.getStatus() == StatusAssinatura.PENDENTE)) {
+            Instant agora = clock.instant();
+            assinatura.setStatus(StatusAssinatura.CANCELADA);
+            assinatura.setCanceladaEm(agora);
+            assinatura.setAtualizadoEm(agora);
+            repository.save(assinatura);
+        }
+        return resposta(userId, email, assinatura);
+    }
+
+    /**
+     * Mercado Pago webhook. Without a configured secret nothing is
+     * processed (an unauthenticated caller must never grant Pro); with a
+     * secret, the HMAC signature must validate. The real notification
+     * only carries the preapproval id, so a status present in the payload
+     * is applied, and without one the event is acknowledged for the
+     * future "fetch preapproval from Mercado Pago" step instead of
+     * guessing a status.
+     */
+    @Transactional
+    public Map<String, Object> webhook(String xSignature, String xRequestId, JsonNode payload) {
+        if (mercadoPagoWebhookSecret == null || mercadoPagoWebhookSecret.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Webhook de pagamento não configurado.");
+        }
+        String dataId = texto(payload, "data", "id");
+        if (!MercadoPagoWebhookValidator.assinaturaValida(
+                mercadoPagoWebhookSecret, xSignature, xRequestId, dataId)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Assinatura inválida.");
+        }
+
+        String statusProvedor = primeiroTexto(payload, "status");
+        if (statusProvedor == null) statusProvedor = texto(payload, "data", "status");
+        String externalReference = primeiroTexto(payload, "external_reference");
+        if (externalReference == null) externalReference = texto(payload, "data", "external_reference");
+
+        Assinatura assinatura = repository.findByProvedorAssinaturaId(dataId).orElse(null);
+        if (assinatura == null && externalReference != null && !externalReference.isBlank()) {
+            assinatura = repository.findByUserId(externalReference).orElseGet(Assinatura::new);
+            assinatura.setUserId(externalReference);
+        }
+        if (assinatura == null || statusProvedor == null) {
+            log.info("Webhook Mercado Pago recebido sem assinatura/status aplicável (data.id={})", dataId);
+            return Map.of("recebido", true, "processado", false);
+        }
+
+        Instant agora = clock.instant();
+        if (assinatura.getCriadoEm() == null) assinatura.setCriadoEm(agora);
+        assinatura.setProvedor(PROVEDOR);
+        assinatura.setProvedorAssinaturaId(dataId);
+        assinatura.setPlano(Plano.PRO);
+        assinatura.setAtualizadoEm(agora);
+        switch (statusProvedor.toLowerCase(Locale.ROOT)) {
+            case "authorized", "active" -> {
+                assinatura.setStatus(StatusAssinatura.ATIVA);
+                if (assinatura.getInicio() == null) assinatura.setInicio(agora);
+                int meses = assinatura.getPeriodo() != null ? assinatura.getPeriodo().meses() : 1;
+                assinatura.setFimPeriodoAtual(
+                        agora.atZone(ZoneOffset.UTC).plusMonths(meses).toInstant());
+                assinatura.setCanceladaEm(null);
+            }
+            case "cancelled", "canceled" -> {
+                assinatura.setStatus(StatusAssinatura.CANCELADA);
+                assinatura.setCanceladaEm(agora);
+            }
+            case "paused", "pending" -> assinatura.setStatus(StatusAssinatura.PENDENTE);
+            default -> {
+                log.info("Webhook Mercado Pago com status desconhecido: {}", statusProvedor);
+                return Map.of("recebido", true, "processado", false);
+            }
+        }
+        repository.save(assinatura);
+        return Map.of("recebido", true, "processado", true);
+    }
+
+    private AssinaturaResponse resposta(String userId, String email, Assinatura a) {
+        boolean liberado = temAcessoPro(userId, email);
+        return new AssinaturaResponse(
+                a != null ? a.getPlano() : Plano.GRATIS,
+                liberado ? Plano.PRO : Plano.GRATIS,
+                a != null ? a.getStatus() : null,
+                a != null ? a.getPeriodo() : null,
+                liberado,
+                enforcement,
+                mercadoPagoAccessToken != null && !mercadoPagoAccessToken.isBlank(),
+                "BRL",
+                PeriodoAssinatura.MENSAL.valor(),
+                PeriodoAssinatura.ANUAL.valor(),
+                a != null ? a.getInicio() : null,
+                a != null ? a.getFimPeriodoAtual() : null,
+                a != null ? a.getCanceladaEm() : null);
+    }
+
+    private static String texto(JsonNode payload, String pai, String campo) {
+        if (payload == null) return null;
+        JsonNode no = payload.path(pai).path(campo);
+        return no.isMissingNode() || no.isNull() ? null : no.asText();
+    }
+
+    private static String primeiroTexto(JsonNode payload, String campo) {
+        if (payload == null) return null;
+        JsonNode no = payload.path(campo);
+        return no.isMissingNode() || no.isNull() ? null : no.asText();
+    }
+}

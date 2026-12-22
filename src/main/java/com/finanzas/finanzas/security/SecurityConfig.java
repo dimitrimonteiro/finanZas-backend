@@ -44,6 +44,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/error", "/health").permitAll()
+                        // Mercado Pago webhook: no Firebase token; HMAC-validated in AssinaturaService
+                        .requestMatchers(HttpMethod.POST, "/api/assinatura/webhook").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()))
                 .addFilterBefore(new BotAuthFilter(botApiKey, vinculoRepository), BearerTokenAuthenticationFilter.class);
