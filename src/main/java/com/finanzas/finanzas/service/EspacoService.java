@@ -246,9 +246,30 @@ public class EspacoService {
 
     @Transactional
     public EspacoResponse aceitar(String userId, String email, String nomeUsuario, String codigo) {
-        ConviteEspaco convite = convites.findByCodigoHash(hash(normalizarCodigo(codigo)))
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "Convite não encontrado. Confira o código."));
+        return aceitar(userId, email, nomeUsuario, codigo, null);
+    }
+
+    @Transactional
+    public EspacoResponse aceitar(String userId, String email, String nomeUsuario,
+                                  String codigo, Long conviteId) {
+        if ((codigo == null || codigo.isBlank()) == (conviteId == null)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Informe o código do convite ou o conviteId, não os dois.");
+        }
+        ConviteEspaco convite;
+        if (conviteId != null) {
+            // Accepting by id is only for invites addressed to my e-mail;
+            // anything else looks like a nonexistent invite.
+            convite = convites.findById(conviteId)
+                    .filter(c -> c.getEmailConvidado() != null
+                            && c.getEmailConvidado().equalsIgnoreCase(normalizarEmail(email)))
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                            "Convite não encontrado."));
+        } else {
+            convite = convites.findByCodigoHash(hash(normalizarCodigo(codigo)))
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                            "Convite não encontrado. Confira o código."));
+        }
         if (convite.getStatus() != StatusConvite.PENDENTE) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Este convite já foi usado ou revogado.");

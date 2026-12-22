@@ -166,7 +166,7 @@ already a member, 403 invite addressed to another e-mail.
 | `GET` | `/api/espacos/{id}/convites` | List invites (owner only; `codigo` always null) |
 | `DELETE` | `/api/espacos/{id}/convites/{conviteId}` | Revoke an invite (owner only) |
 | `GET` | `/api/espacos/convites/pendentes` | Pending invites addressed to my e-mail |
-| `POST` | `/api/espacos/convites/aceitar` | Accept an invite (`{"codigo": "XXXX-XXXX"}`) |
+| `POST` | `/api/espacos/convites/aceitar` | Accept an invite (`{"codigo": "XXXX-XXXX"}` or `{"conviteId": 1}` for e-mail invites) |
 
 List/total endpoints (`/api/entradas`, `/api/saidas`, `/api/metas`, their
 `/total`s, `/api/insights/resumo`, `/api/insights/projecao`) accept

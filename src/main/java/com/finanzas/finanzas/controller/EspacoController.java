@@ -111,6 +111,6 @@ public class EspacoController {
     @PostMapping("/convites/aceitar")
     public EspacoResponse aceitar(@Valid @RequestBody AceitarConviteRequest req) {
         return espacos.aceitar(
-                UsuarioAtual.uid(), UsuarioAtual.email(), UsuarioAtual.nome(), req.codigo());
+                UsuarioAtual.uid(), UsuarioAtual.email(), UsuarioAtual.nome(), req.codigo(), req.conviteId());
     }
 }

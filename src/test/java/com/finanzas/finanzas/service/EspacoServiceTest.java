@@ -135,6 +135,8 @@ class EspacoServiceTest {
             if (!convitesDb.contains(c)) convitesDb.add(c);
             return c;
         });
+        when(convites.findById(anyLong())).thenAnswer(inv -> convitesDb.stream()
+                .filter(c -> c.getId().equals(inv.<Long>getArgument(0))).findFirst());
         when(convites.findByCodigoHash(anyString())).thenAnswer(inv -> convitesDb.stream()
                 .filter(c -> c.getCodigoHash().equals(inv.getArgument(0))).findFirst());
         when(convites.findByEspacoIdOrderByCriadoEmDesc(anyLong())).thenAnswer(inv ->
@@ -230,6 +232,28 @@ class EspacoServiceTest {
                 () -> service.aceitar("sem-email", null, "S", convite.codigo()));
         EspacoResponse aceito = service.aceitar(
                 "parceira", "PARCEIRA@exemplo.com", "P", convite.codigo());
+        assertEquals("MEMBRO", aceito.papel());
+    }
+
+    @Test
+    void aceitarPorConviteIdSoParaConviteDoMeuEmail() {
+        EspacoResponse espaco = criarEspacoDoDono();
+        ConviteEspacoResponse porEmail =
+                service.criarConvite("dono", espaco.id(), "parceira@exemplo.com");
+        ConviteEspacoResponse soCodigo = service.criarConvite("dono", espaco.id(), null);
+
+        // Code-only invites and other people's invites are invisible by id.
+        assertStatus(HttpStatus.NOT_FOUND, () -> service.aceitar(
+                "parceira", "parceira@exemplo.com", "P", null, soCodigo.id()));
+        assertStatus(HttpStatus.NOT_FOUND, () -> service.aceitar(
+                "outra", "outra@exemplo.com", "O", null, porEmail.id()));
+        assertStatus(HttpStatus.BAD_REQUEST, () -> service.aceitar(
+                "parceira", "parceira@exemplo.com", "P", porEmail.codigo(), porEmail.id()));
+        assertStatus(HttpStatus.BAD_REQUEST, () -> service.aceitar(
+                "parceira", "parceira@exemplo.com", "P", null, null));
+
+        EspacoResponse aceito = service.aceitar(
+                "parceira", "parceira@exemplo.com", "P", null, porEmail.id());
         assertEquals("MEMBRO", aceito.papel());
     }
 
