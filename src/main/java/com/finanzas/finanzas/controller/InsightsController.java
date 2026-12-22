@@ -1,6 +1,9 @@
 package com.finanzas.finanzas.controller;
 
 import com.finanzas.finanzas.dto.InsightsResponse;
+import com.finanzas.finanzas.dto.ProjecaoResponse;
+import com.finanzas.finanzas.repository.RecorrenteTransacaoRepository;
+import com.finanzas.finanzas.service.ProjecaoCalculator;
 import com.finanzas.finanzas.model.Entrada;
 import com.finanzas.finanzas.model.Saida;
 import com.finanzas.finanzas.repository.EntradaRepository;
@@ -35,15 +38,18 @@ public class InsightsController {
     private final EntradaRepository entradaRepository;
     private final SaidaRepository saidaRepository;
     private final OrcamentoRepository orcamentoRepository;
+    private final RecorrenteTransacaoRepository recorrenteRepository;
     private final Clock clock;
 
     public InsightsController(EntradaRepository entradaRepository,
                               SaidaRepository saidaRepository,
                               OrcamentoRepository orcamentoRepository,
+                              RecorrenteTransacaoRepository recorrenteRepository,
                               Clock clock) {
         this.entradaRepository = entradaRepository;
         this.saidaRepository = saidaRepository;
         this.orcamentoRepository = orcamentoRepository;
+        this.recorrenteRepository = recorrenteRepository;
         this.clock = clock;
     }
 
@@ -64,6 +70,19 @@ public class InsightsController {
                 entradas(userId, mesAnterior),
                 saidas(userId, mesAnterior),
                 orcamentos);
+    }
+
+    @GetMapping("/projecao")
+    public ProjecaoResponse projecao(@RequestParam(defaultValue = "6") int meses) {
+        if (meses < 1 || meses > 24) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "meses deve estar entre 1 e 24.");
+        String userId = UsuarioAtual.uid();
+        var entradas = entradaRepository.findByUserId(userId).stream()
+            .map(e -> new ProjecaoCalculator.Lanc(e.getData(), e.getValor())).toList();
+        var saidas = saidaRepository.findByUserId(userId).stream()
+            .map(e -> new ProjecaoCalculator.Lanc(e.getData(), e.getValor())).toList();
+        var recorrentes = recorrenteRepository.findByUserIdAndAtivaTrue(userId).stream()
+            .map(r -> new ProjecaoCalculator.Recorrente(r.getTipoTransacao(), r.getValor(), r.getDiaVencimento())).toList();
+        return ProjecaoCalculator.calcular(java.time.LocalDate.now(clock), meses, entradas, saidas, recorrentes);
     }
 
     private YearMonth parseMes(String mes) {
