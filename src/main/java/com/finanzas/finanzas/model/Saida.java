@@ -50,6 +50,10 @@ public class Saida {
     private LocalDateTime criadoEm = LocalDateTime.now();
     private String userId;
     private Long recorrenteId;
+    private Long cartaoId;
+    private Integer parcelaAtual;
+    private Integer totalParcelas;
+    private String compraCartaoId;
 
     public Long getId() {
         return id;

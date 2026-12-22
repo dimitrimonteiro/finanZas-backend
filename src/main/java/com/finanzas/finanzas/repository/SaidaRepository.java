@@ -27,4 +27,5 @@ public interface SaidaRepository extends JpaRepository<Saida, Long> {
     List<Saida> findByUserIdAndMetaIdOrderByDataDesc(String userId, Long metaId);
 
     Optional<Saida> findByIdAndUserId(Long id, String userId);
+    List<Saida> findByUserIdAndCartaoIdOrderByDataAsc(String userId, Long cartaoId);
 }
