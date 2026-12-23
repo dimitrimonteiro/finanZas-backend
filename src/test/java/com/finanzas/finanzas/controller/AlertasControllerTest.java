@@ -26,7 +26,7 @@ class AlertasControllerTest {
     @BeforeEach
     void setUp() {
         service = mock(AlertasService.class);
-        controller = new AlertasController(service);
+        controller = new AlertasController(service, mock(com.finanzas.finanzas.service.AssinaturaService.class));
     }
 
     @AfterEach

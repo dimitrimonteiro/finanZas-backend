@@ -7,6 +7,7 @@ import com.finanzas.finanzas.dto.CriarEspacoRequest;
 import com.finanzas.finanzas.dto.EspacoResponse;
 import com.finanzas.finanzas.dto.MembroEspacoResponse;
 import com.finanzas.finanzas.security.UsuarioAtual;
+import com.finanzas.finanzas.service.AssinaturaService;
 import com.finanzas.finanzas.service.EspacoService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -32,9 +33,15 @@ import java.util.List;
 public class EspacoController {
 
     private final EspacoService espacos;
+    private final AssinaturaService assinaturas;
 
-    public EspacoController(EspacoService espacos) {
+    public EspacoController(EspacoService espacos, AssinaturaService assinaturas) {
         this.espacos = espacos;
+        this.assinaturas = assinaturas;
+    }
+
+    private void exigirProCasal() {
+        assinaturas.exigirPro(UsuarioAtual.uid(), UsuarioAtual.email(), "Finanças do casal");
     }
 
     @GetMapping
@@ -44,6 +51,7 @@ public class EspacoController {
 
     @PostMapping
     public ResponseEntity<EspacoResponse> criar(@Valid @RequestBody CriarEspacoRequest req) {
+        exigirProCasal();
         EspacoResponse criado = espacos.criar(
                 UsuarioAtual.uid(), UsuarioAtual.email(), UsuarioAtual.nome(), req.nome());
         return ResponseEntity.status(HttpStatus.CREATED).body(criado);
@@ -85,6 +93,7 @@ public class EspacoController {
     @PostMapping("/{id}/convites")
     public ResponseEntity<ConviteEspacoResponse> criarConvite(
             @PathVariable Long id, @Valid @RequestBody(required = false) CriarConviteRequest req) {
+        exigirProCasal();
         ConviteEspacoResponse convite = espacos.criarConvite(
                 UsuarioAtual.uid(), id, req != null ? req.email() : null);
         return ResponseEntity.status(HttpStatus.CREATED).body(convite);
@@ -110,6 +119,7 @@ public class EspacoController {
 
     @PostMapping("/convites/aceitar")
     public EspacoResponse aceitar(@Valid @RequestBody AceitarConviteRequest req) {
+        exigirProCasal();
         return espacos.aceitar(
                 UsuarioAtual.uid(), UsuarioAtual.email(), UsuarioAtual.nome(), req.codigo(), req.conviteId());
     }

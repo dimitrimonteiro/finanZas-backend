@@ -27,7 +27,7 @@ class PreferenciaDashboardControllerTest {
     @BeforeEach
     void setUp() {
         repository = mock(PreferenciaDashboardRepository.class);
-        controller = new PreferenciaDashboardController(repository, new ObjectMapper());
+        controller = new PreferenciaDashboardController(repository, new ObjectMapper(), mock(com.finanzas.finanzas.service.AssinaturaService.class));
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken("user-1", null, List.of()));
     }

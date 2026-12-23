@@ -10,6 +10,7 @@ import com.finanzas.finanzas.repository.EntradaRepository;
 import com.finanzas.finanzas.repository.OrcamentoRepository;
 import com.finanzas.finanzas.repository.SaidaRepository;
 import com.finanzas.finanzas.security.UsuarioAtual;
+import com.finanzas.finanzas.service.AssinaturaService;
 import com.finanzas.finanzas.service.EspacoService;
 import com.finanzas.finanzas.service.InsightsCalculator;
 import com.finanzas.finanzas.service.InsightsCalculator.Lancamento;
@@ -46,6 +47,7 @@ public class InsightsController {
     private final OrcamentoRepository orcamentoRepository;
     private final RecorrenteTransacaoRepository recorrenteRepository;
     private final EspacoService espacos;
+    private final AssinaturaService assinaturas;
     private final Clock clock;
 
     public InsightsController(EntradaRepository entradaRepository,
@@ -53,12 +55,14 @@ public class InsightsController {
                               OrcamentoRepository orcamentoRepository,
                               RecorrenteTransacaoRepository recorrenteRepository,
                               EspacoService espacos,
+                              AssinaturaService assinaturas,
                               Clock clock) {
         this.entradaRepository = entradaRepository;
         this.saidaRepository = saidaRepository;
         this.orcamentoRepository = orcamentoRepository;
         this.recorrenteRepository = recorrenteRepository;
         this.espacos = espacos;
+        this.assinaturas = assinaturas;
         this.clock = clock;
     }
 
@@ -90,6 +94,7 @@ public class InsightsController {
                                      @RequestParam(required = false) String escopo,
                                      @RequestParam(required = false) Long espacoId) {
         if (meses < 1 || meses > 24) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "meses deve estar entre 1 e 24.");
+        assinaturas.exigirPro(UsuarioAtual.uid(), UsuarioAtual.email(), "Projeção dos próximos meses");
         String userId = UsuarioAtual.uid();
         EspacoService.Consulta consulta = espacos.resolverConsulta(userId, escopo, espacoId);
         var entradas = entradaRepository.findNoEscopo(userId, consulta.incluiPessoal(), consulta.espacoIds()).stream()

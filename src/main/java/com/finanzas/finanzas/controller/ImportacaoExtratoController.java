@@ -1,21 +1,24 @@
 package com.finanzas.finanzas.controller;
-import com.finanzas.finanzas.model.*;import com.finanzas.finanzas.repository.*;import com.finanzas.finanzas.security.UsuarioAtual;import com.finanzas.finanzas.service.ImportacaoExtratoService;import com.finanzas.finanzas.service.ImportacaoExtratoService.Item;
+import com.finanzas.finanzas.model.*;import com.finanzas.finanzas.repository.*;import com.finanzas.finanzas.security.UsuarioAtual;import com.finanzas.finanzas.service.AssinaturaService;import com.finanzas.finanzas.service.ImportacaoExtratoService;import com.finanzas.finanzas.service.ImportacaoExtratoService.Item;
 import org.springframework.http.*;import org.springframework.transaction.annotation.Transactional;import org.springframework.web.bind.annotation.*;import org.springframework.web.multipart.MultipartFile;import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;import java.time.LocalDate;import java.util.*;
 @RestController public class ImportacaoExtratoController{
- private final ImportacaoExtratoService svc;private final EntradaRepository entradas;private final SaidaRepository saidas;
- public ImportacaoExtratoController(ImportacaoExtratoService s,EntradaRepository e,SaidaRepository sa){svc=s;entradas=e;saidas=sa;}
+ private final ImportacaoExtratoService svc;private final EntradaRepository entradas;private final SaidaRepository saidas;private final AssinaturaService assinaturas;
+ public ImportacaoExtratoController(ImportacaoExtratoService s,EntradaRepository e,SaidaRepository sa,AssinaturaService a){svc=s;entradas=e;saidas=sa;assinaturas=a;}
+ private void exigirPro(){assinaturas.exigirPro(UsuarioAtual.uid(),UsuarioAtual.email(),"Importação OFX/PDF");}
  public record Preview(List<Item> itens,int total,int duplicadas){}
  public record Confirmar(List<Item> itens){}
  public record Resultado(int importadas,int duplicadasIgnoradas){}
  @PostMapping(value="/api/import/extrato/preview",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
  public Preview preview(@RequestParam("file") MultipartFile file){
+  exigirPro();
   if(file==null||file.isEmpty()||file.getSize()>5L*1024*1024)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Envie OFX/PDF até 5 MB.");
   try{List<Item> itens=marcarDuplicadas(svc.analisar(file.getOriginalFilename(),file.getBytes()));
    return new Preview(itens,itens.size(),(int)itens.stream().filter(Item::duplicada).count());
   }catch(ResponseStatusException e){throw e;}catch(Exception e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,e.getMessage());}}
  @Transactional @PostMapping("/api/import/extrato/confirmar")
  public Resultado confirmar(@RequestBody Confirmar req){
+  exigirPro();
   if(req==null||req.itens()==null||req.itens().isEmpty())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Nada para importar.");
   String uid=UsuarioAtual.uid();Set<String> existentes=chavesExistentes(uid);int imp=0,dup=0;
   for(Item i:req.itens()){validar(i);String chave=chave(i.tipo(),i.data(),i.valor(),i.descricao());

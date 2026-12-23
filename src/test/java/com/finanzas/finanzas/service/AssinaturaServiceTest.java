@@ -71,6 +71,10 @@ class AssinaturaServiceTest {
         var s = service(true, "dono@finanzas.com.br", "", "");
         assertFalse(s.temAcessoPro("user-1", "outro@b.com"));
         assertThrows(ResponseStatusException.class, () -> s.exigirPro("user-1", "outro@b.com"));
+        var erro = assertThrows(ResponseStatusException.class,
+                () -> s.exigirPro("user-1", "outro@b.com", "Cartões"));
+        assertEquals(HttpStatus.FORBIDDEN, erro.getStatusCode());
+        assertTrue(erro.getReason().contains("Cartões é um recurso do plano Pro"));
     }
 
     @Test

@@ -27,9 +27,9 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * Pro plan (R$ 9,90/mês ou R$ 79,90/ano) via Mercado Pago.
  *
- * <p>Launch posture: {@code BILLING_ENFORCEMENT=false} (default) means
- * everyone has Pro — gating never blocks anyone until billing is turned
- * on deliberately. When enforcement is on, {@code PRO_ALLOWLIST}
+ * <p>Enforcement is ON by default ({@code BILLING_ENFORCEMENT=true}):
+ * free users are blocked from Pro features (403) and the frontend sends
+ * them to /assinatura. {@code PRO_ALLOWLIST}
  * (comma-separated e-mails and/or Firebase UIDs) still always has Pro,
  * so the owner is never locked out of their own product.
  *
@@ -94,9 +94,17 @@ public class AssinaturaService {
     }
 
     public void exigirPro(String userId, String email) {
+        exigirPro(userId, email, null);
+    }
+
+    /** 403 naming the gated feature, so the UI can explain the redirect. */
+    public void exigirPro(String userId, String email, String recurso) {
         if (!temAcessoPro(userId, email)) {
-            throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, "Recurso do plano Pro. Assine para continuar.");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    (recurso == null || recurso.isBlank()
+                            ? "Recurso do plano Pro."
+                            : recurso + " é um recurso do plano Pro.")
+                            + " Assine para continuar.");
         }
     }
 

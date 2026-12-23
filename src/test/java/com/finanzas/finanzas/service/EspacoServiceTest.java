@@ -70,6 +70,7 @@ class EspacoServiceTest {
     private SaidaRepository saidas;
     private MetaFinanceiraRepository metas;
     private EspacoService service;
+    private AssinaturaService assinaturas;
 
     @BeforeEach
     void setUp() {
@@ -160,7 +161,9 @@ class EspacoServiceTest {
         entradas = mock(EntradaRepository.class);
         saidas = mock(SaidaRepository.class);
         metas = mock(MetaFinanceiraRepository.class);
-        service = new EspacoService(espacos, membros, convites, entradas, saidas, metas, relogio);
+        assinaturas = mock(AssinaturaService.class);
+        when(assinaturas.temAcessoPro(anyString(), any())).thenReturn(true);
+        service = new EspacoService(espacos, membros, convites, entradas, saidas, metas, assinaturas, relogio);
     }
 
     private EspacoResponse criarEspacoDoDono() {
@@ -401,6 +404,22 @@ class EspacoServiceTest {
                 () -> service.resolverConsulta("dono", "banana", null));
         assertStatus(HttpStatus.BAD_REQUEST,
                 () -> service.resolverConsulta("dono", "pessoal", espaco.id()));
+    }
+
+    @Test
+    void gratisNaoVeCompartilhadoETudoEstreitaParaPessoal() {
+        EspacoResponse espaco = espacoComParceira();
+        when(assinaturas.temAcessoPro(anyString(), any())).thenReturn(false);
+        org.mockito.Mockito.doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Pro"))
+                .when(assinaturas).exigirPro(anyString(), any(), anyString());
+        assertStatus(HttpStatus.FORBIDDEN,
+                () -> service.resolverConsulta("parceira", "compartilhado", null));
+        assertStatus(HttpStatus.FORBIDDEN,
+                () -> service.resolverConsulta("parceira", null, espaco.id()));
+        EspacoService.Consulta tudo = service.resolverConsulta("parceira", null, null);
+        assertEquals(EscopoVisao.PESSOAL, tudo.escopo());
+        assertTrue(tudo.incluiPessoal());
+        assertEquals(EscopoVisao.NENHUM, tudo.espacoIds());
     }
 
     @Test

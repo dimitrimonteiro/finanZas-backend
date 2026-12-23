@@ -6,6 +6,7 @@ import com.finanzas.finanzas.dto.DashboardLayoutRequest;
 import com.finanzas.finanzas.model.PreferenciaDashboard;
 import com.finanzas.finanzas.repository.PreferenciaDashboardRepository;
 import com.finanzas.finanzas.security.UsuarioAtual;
+import com.finanzas.finanzas.service.AssinaturaService;
 import jakarta.validation.Valid;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -21,10 +22,13 @@ import org.springframework.web.server.ResponseStatusException;
 public class PreferenciaDashboardController {
     private final PreferenciaDashboardRepository repository;
     private final ObjectMapper objectMapper;
+    private final AssinaturaService assinaturas;
 
-    public PreferenciaDashboardController(PreferenciaDashboardRepository repository, ObjectMapper objectMapper) {
+    public PreferenciaDashboardController(PreferenciaDashboardRepository repository, ObjectMapper objectMapper,
+                                          AssinaturaService assinaturas) {
         this.repository = repository;
         this.objectMapper = objectMapper;
+        this.assinaturas = assinaturas;
     }
 
     @GetMapping
@@ -36,6 +40,7 @@ public class PreferenciaDashboardController {
 
     @PutMapping
     public Map<String, String> put(@Valid @RequestBody DashboardLayoutRequest request) {
+        assinaturas.exigirPro(UsuarioAtual.uid(), UsuarioAtual.email(), "Dashboard customizável");
         validarJson(request.layoutJson());
         PreferenciaDashboard preferencia = repository.findByUserId(UsuarioAtual.uid())
                 .orElseGet(PreferenciaDashboard::new);

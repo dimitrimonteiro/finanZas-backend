@@ -14,6 +14,7 @@ import com.finanzas.finanzas.repository.EspacoCompartilhadoRepository;
 import com.finanzas.finanzas.repository.MembroEspacoRepository;
 import com.finanzas.finanzas.repository.MetaFinanceiraRepository;
 import com.finanzas.finanzas.repository.SaidaRepository;
+import com.finanzas.finanzas.security.UsuarioAtual;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -60,6 +61,7 @@ public class EspacoService {
     private final EntradaRepository entradas;
     private final SaidaRepository saidas;
     private final MetaFinanceiraRepository metas;
+    private final AssinaturaService assinaturas;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
 
@@ -69,6 +71,7 @@ public class EspacoService {
                          EntradaRepository entradas,
                          SaidaRepository saidas,
                          MetaFinanceiraRepository metas,
+                         AssinaturaService assinaturas,
                          Clock clock) {
         this.espacos = espacos;
         this.membros = membros;
@@ -76,6 +79,7 @@ public class EspacoService {
         this.entradas = entradas;
         this.saidas = saidas;
         this.metas = metas;
+        this.assinaturas = assinaturas;
         this.clock = clock;
     }
 
@@ -313,7 +317,11 @@ public class EspacoService {
 
     /** Validates an optional {@code espacoId} on create/update of a record. */
     public void validarEspacoOpcional(String userId, Long espacoId) {
-        if (espacoId != null) exigirMembro(userId, espacoId);
+        if (espacoId != null) {
+            // Writing into a shared space is Pro (casal); personal records stay free.
+            assinaturas.exigirPro(userId, UsuarioAtual.email(), "Finanças do casal");
+            exigirMembro(userId, espacoId);
+        }
     }
 
     /** Access to one record: own personal record, or member of its space. */
@@ -324,6 +332,18 @@ public class EspacoService {
 
     public Consulta resolverConsulta(String userId, String escopo, Long espacoIdFiltro) {
         EscopoVisao visao = EscopoVisao.parse(escopo);
+        // Pro gating (casal): explicitly asking for the shared scope is a
+        // 403 for free users; the default "tudo" scope silently narrows to
+        // personal so basic lists/insights keep working on the free plan
+        // without leaking shared records.
+        boolean pediuCompartilhado = espacoIdFiltro != null
+                || (escopo != null && escopo.trim().equalsIgnoreCase("compartilhado"));
+        if (pediuCompartilhado) {
+            assinaturas.exigirPro(userId, UsuarioAtual.email(), "Finanças do casal");
+        } else if (visao != EscopoVisao.PESSOAL
+                && !assinaturas.temAcessoPro(userId, UsuarioAtual.email())) {
+            return new Consulta(EscopoVisao.PESSOAL, EscopoVisao.NENHUM, true);
+        }
         if (espacoIdFiltro != null) {
             if (visao == EscopoVisao.PESSOAL && escopo != null && !escopo.isBlank()) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
