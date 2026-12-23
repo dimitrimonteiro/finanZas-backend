@@ -55,10 +55,11 @@ import java.math.BigDecimal;import java.nio.charset.StandardCharsets;import java
   String sheet=parts.entrySet().stream().filter(e->e.getKey().matches("xl/worksheets/sheet\\d+\\.xml")).map(Map.Entry::getValue).findFirst().orElse("");
   List<List<String>> rows=new ArrayList<>();
   Matcher rm=Pattern.compile("(?is)<row[^>]*>(.*?)</row>").matcher(sheet);
-  while(rm.find()){List<String> cells=new ArrayList<>();Matcher cm=Pattern.compile("(?is)<c[^>]*(?:\\st=\"(\\w+)\")?[^>]*>(.*?)</c>").matcher(rm.group(1));
-   while(cm.find()){String inner=cm.group(2);String val="";
+  while(rm.find()){List<String> cells=new ArrayList<>();Matcher cm=Pattern.compile("(?is)<c\\b([^>]*)>(.*?)</c>").matcher(rm.group(1));
+   while(cm.find()){String attrs=cm.group(1),inner=cm.group(2);String val="";
+    Matcher tm=Pattern.compile("(?is)\\bt=\"([^\"]+)\"").matcher(attrs);String tipoCelula=tm.find()?tm.group(1):"";
     Matcher vm=Pattern.compile("(?is)<v>(.*?)</v>").matcher(inner);Matcher im=Pattern.compile("(?is)<t[^>]*>(.*?)</t>").matcher(inner);
-    if("s".equals(cm.group(1))&&vm.find()){int i=Integer.parseInt(vm.group(1).trim());val=i<shared.size()?shared.get(i):"";}
+    if("s".equals(tipoCelula)&&vm.find()){int i=Integer.parseInt(vm.group(1).trim());val=i<shared.size()?shared.get(i):"";}
     else if(im.find())val=unescape(im.group(1));
     else if(vm.find())val=vm.group(1).trim();
     cells.add(val.trim());}
