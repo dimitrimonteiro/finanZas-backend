@@ -16,4 +16,7 @@ public interface ConviteEspacoRepository extends JpaRepository<ConviteEspaco, Lo
             String emailConvidado, StatusConvite status);
     Optional<ConviteEspaco> findByIdAndEspacoId(Long id, Long espacoId);
     void deleteByEspacoId(Long espacoId);
+    long deleteByCriadoPorUserId(String criadoPorUserId);
+    long deleteByEmailConvidadoIgnoreCase(String emailConvidado);
+    long deleteByAceitoPorUserId(String aceitoPorUserId);
 }

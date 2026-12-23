@@ -64,4 +64,5 @@ public interface SaidaRepository extends JpaRepository<Saida, Long> {
     @Modifying
     @Query("UPDATE Saida s SET s.espacoId = null WHERE s.espacoId = :espacoId")
     int limparEspacoId(@Param("espacoId") Long espacoId);
+    long deleteByUserId(String userId);
 }

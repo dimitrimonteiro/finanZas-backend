@@ -11,4 +11,5 @@ import java.util.Optional;
 public interface OrcamentoRepository extends JpaRepository<Orcamento, Long> {
     List<Orcamento> findByUserId(String userId);
     Optional<Orcamento> findByUserIdAndCategoria(String userId, String categoria);
+    long deleteByUserId(String userId);
 }

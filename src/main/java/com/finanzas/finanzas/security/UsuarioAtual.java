@@ -27,6 +27,14 @@ public final class UsuarioAtual {
         return claim("email");
     }
 
+    /** Firebase {@code auth_time} (epoch seconds): when the user last signed in / reauthenticated. */
+    public static Long authTime() {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !(auth.getPrincipal() instanceof Jwt jwt)) return null;
+        Object v = jwt.getClaim("auth_time");
+        return v instanceof Number n ? n.longValue() : null;
+    }
+
     /** JWT {@code name} claim, or {@code null}. Display only. */
     public static String nome() {
         return claim("name");

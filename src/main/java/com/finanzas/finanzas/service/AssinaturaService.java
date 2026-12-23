@@ -208,6 +208,26 @@ public class AssinaturaService {
     }
 
     /**
+     * Account deletion: cancels the preapproval at Mercado Pago first.
+     * Throws if the provider call fails, so data is never erased while
+     * a charge could still recur.
+     */
+    public void cancelarParaExclusao(String userId) {
+        Assinatura assinatura = repository.findByUserId(userId).orElse(null);
+        if (assinatura == null) return;
+        boolean ativa = assinatura.getStatus() == StatusAssinatura.ATIVA
+                || assinatura.getStatus() == StatusAssinatura.PENDENTE;
+        if (ativa && assinatura.getProvedorAssinaturaId() != null
+                && !assinatura.getProvedorAssinaturaId().isBlank()) {
+            if (mercadoPagoAccessToken == null || mercadoPagoAccessToken.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                        "Não foi possível cancelar a assinatura agora. Tente de novo em instantes.");
+            }
+            mercadoPagoClient.cancelarPreapproval(assinatura.getProvedorAssinaturaId());
+        }
+    }
+
+    /**
      * Mercado Pago webhook. Without a configured secret nothing is
      * processed (an unauthenticated caller must never grant Pro); with a
      * secret, the HMAC signature must validate. The real notification

@@ -12,4 +12,5 @@ public interface RecorrenteTransacaoRepository extends JpaRepository<RecorrenteT
     List<RecorrenteTransacao> findByUserId(String userId);
     List<RecorrenteTransacao> findByUserIdAndAtivaTrue(String userId);
     Optional<RecorrenteTransacao> findByIdAndUserId(Long id, String userId);
+    long deleteByUserId(String userId);
 }

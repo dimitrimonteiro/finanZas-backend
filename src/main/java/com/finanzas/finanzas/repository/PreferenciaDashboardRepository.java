@@ -6,4 +6,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface PreferenciaDashboardRepository extends JpaRepository<PreferenciaDashboard, Long> {
     Optional<PreferenciaDashboard> findByUserId(String userId);
+    long deleteByUserId(String userId);
 }

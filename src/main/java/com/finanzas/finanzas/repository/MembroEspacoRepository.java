@@ -18,4 +18,5 @@ public interface MembroEspacoRepository extends JpaRepository<MembroEspaco, Long
     long countByEspacoId(Long espacoId);
     void deleteByEspacoIdAndUserId(Long espacoId, String userId);
     void deleteByEspacoId(Long espacoId);
+    long deleteByUserId(String userId);
 }

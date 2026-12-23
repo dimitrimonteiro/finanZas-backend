@@ -35,9 +35,17 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             @Value("${app.bot.api-key:}") String botApiKey,
-            VinculoWhatsappRepository vinculoRepository) throws Exception {
+            VinculoWhatsappRepository vinculoRepository, RateLimitFilter rateLimitFilter) throws Exception {
 
         http
+                .headers(headers -> headers
+                        .frameOptions(frame -> frame.deny())
+                        .contentTypeOptions(Customizer.withDefaults())
+                        .referrerPolicy(ref -> ref.policy(
+                                org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter
+                                        .ReferrerPolicy.NO_REFERRER))
+                        .httpStrictTransportSecurity(hsts -> hsts
+                                .includeSubDomains(true).maxAgeInSeconds(31_536_000)))
                 .cors(Customizer.withDefaults())
                 .csrf(csrf -> csrf.disable()) // API stateless com Bearer token, sem cookies
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -48,6 +56,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/assinatura/webhook").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()))
+                .addFilterBefore(rateLimitFilter, BearerTokenAuthenticationFilter.class)
                 .addFilterBefore(new BotAuthFilter(botApiKey, vinculoRepository), BearerTokenAuthenticationFilter.class);
 
         return http.build();

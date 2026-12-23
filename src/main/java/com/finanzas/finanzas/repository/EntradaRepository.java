@@ -62,4 +62,5 @@ public interface EntradaRepository extends JpaRepository<Entrada, Long> {
     @Modifying
     @Query("UPDATE Entrada e SET e.espacoId = null WHERE e.espacoId = :espacoId")
     int limparEspacoId(@Param("espacoId") Long espacoId);
+    long deleteByUserId(String userId);
 }

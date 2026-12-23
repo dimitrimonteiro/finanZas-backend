@@ -31,4 +31,5 @@ public interface MetaFinanceiraRepository extends JpaRepository<MetaFinanceira, 
     @Modifying
     @Query("UPDATE MetaFinanceira m SET m.espacoId = null WHERE m.espacoId = :espacoId")
     int limparEspacoId(@Param("espacoId") Long espacoId);
+    long deleteByUserId(String userId);
 }
