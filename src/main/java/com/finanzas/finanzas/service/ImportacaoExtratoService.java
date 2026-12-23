@@ -9,6 +9,7 @@ import java.math.BigDecimal;import java.nio.charset.StandardCharsets;import java
  public List<Item> analisar(String nome,byte[] bytes)throws Exception{
   String n=nome==null?"":nome.toLowerCase();
   if(n.endsWith(".pdf")||startsPdf(bytes))return pdf(bytes);
+  if(n.endsWith(".xlsx")||n.endsWith(".xls"))return xlsx(bytes);
   return ofx(new String(bytes,StandardCharsets.UTF_8));
  }
  boolean startsPdf(byte[] b){return b.length>4&&b[0]=='%'&&b[1]=='P';}
@@ -41,4 +42,46 @@ import java.math.BigDecimal;import java.nio.charset.StandardCharsets;import java
   if(s.matches(".*(netflix|spotify|amazon|assinatura).*"))return "assinaturas";
   if(s.matches(".*(aluguel|condominio|condomínio|energia|luz|agua|água|internet).*"))return "moradia";
   return "outros";}
+
+ List<Item> xlsx(byte[] bytes)throws Exception{
+  Map<String,String> parts=new HashMap<>();
+  try(var zip=new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(bytes))){
+   java.util.zip.ZipEntry e;while((e=zip.getNextEntry())!=null){parts.put(e.getName(),new String(zip.readAllBytes(),StandardCharsets.UTF_8));}}
+  if(parts.isEmpty())throw new IllegalArgumentException("Arquivo Excel inválido. Envie .xlsx, OFX ou PDF.");
+  List<String> shared=new ArrayList<>();
+  String ss=parts.getOrDefault("xl/sharedStrings.xml","");
+  Matcher sm=Pattern.compile("(?is)<si>(.*?)</si>").matcher(ss);
+  while(sm.find()){StringBuilder t=new StringBuilder();Matcher tm=Pattern.compile("(?is)<t[^>]*>(.*?)</t>").matcher(sm.group(1));while(tm.find())t.append(tm.group(1));shared.add(unescape(t.toString()));}
+  String sheet=parts.entrySet().stream().filter(e->e.getKey().matches("xl/worksheets/sheet\\d+\\.xml")).map(Map.Entry::getValue).findFirst().orElse("");
+  List<List<String>> rows=new ArrayList<>();
+  Matcher rm=Pattern.compile("(?is)<row[^>]*>(.*?)</row>").matcher(sheet);
+  while(rm.find()){List<String> cells=new ArrayList<>();Matcher cm=Pattern.compile("(?is)<c[^>]*(?:\\st=\"(\\w+)\")?[^>]*>(.*?)</c>").matcher(rm.group(1));
+   while(cm.find()){String inner=cm.group(2);String val="";
+    Matcher vm=Pattern.compile("(?is)<v>(.*?)</v>").matcher(inner);Matcher im=Pattern.compile("(?is)<t[^>]*>(.*?)</t>").matcher(inner);
+    if("s".equals(cm.group(1))&&vm.find()){int i=Integer.parseInt(vm.group(1).trim());val=i<shared.size()?shared.get(i):"";}
+    else if(im.find())val=unescape(im.group(1));
+    else if(vm.find())val=vm.group(1).trim();
+    cells.add(val.trim());}
+   if(!cells.isEmpty())rows.add(cells);}
+  List<Item> out=new ArrayList<>();int start=0;int cData=0,cDesc=1,cValor=2,cTipo=-1;
+  if(!rows.isEmpty()){List<String> h=rows.get(0).stream().map(x->x.toLowerCase()).toList();
+   if(h.stream().anyMatch(x->x.contains("data")||x.contains("valor")||x.contains("descri"))){start=1;
+    for(int i=0;i<h.size();i++){String x=h.get(i);if(x.contains("data"))cData=i;else if(x.contains("descri")||x.contains("histor")||x.contains("lan"))cDesc=i;else if(x.contains("valor")||x.contains("montante"))cValor=i;else if(x.contains("tipo"))cTipo=i;}}}
+  for(int r=start;r<rows.size();r++){List<String> c=rows.get(r);if(c.size()<=Math.max(cData,Math.max(cDesc,cValor)))continue;
+   LocalDate d=parseData(c.get(cData));if(d==null)continue;
+   BigDecimal v=parseValor(c.get(cValor));if(v==null||v.signum()==0)continue;
+   if(cTipo>=0&&c.size()>cTipo){String t=c.get(cTipo).toLowerCase();if(t.contains("sa")||t.contains("deb")||t.contains("desp"))v=v.abs().negate();else if(t.contains("ent")||t.contains("cred")||t.contains("rec"))v=v.abs();}
+   out.add(item(v,c.get(cDesc),d,""));}
+  if(out.isEmpty())throw new IllegalArgumentException("Não encontrei lançamentos no Excel. Use colunas Data, Descrição e Valor.");
+  return out;}
+ String unescape(String s){return s.replace("&amp;","&").replace("&lt;","<").replace("&gt;",">").replace("&quot;","\"");}
+ LocalDate parseData(String s){s=s.trim();try{
+   if(s.matches("\\d{4}-\\d{2}-\\d{2}.*"))return LocalDate.parse(s.substring(0,10));
+   Matcher m=Pattern.compile("(\\d{1,2})[/-](\\d{1,2})[/-](\\d{2,4})").matcher(s);
+   if(m.find()){int y=Integer.parseInt(m.group(3));if(y<100)y+=2000;return LocalDate.of(y,Integer.parseInt(m.group(2)),Integer.parseInt(m.group(1)));}
+   double serial=Double.parseDouble(s);if(serial>20000)return LocalDate.of(1899,12,30).plusDays((long)serial);
+  }catch(Exception e){}return null;}
+ BigDecimal parseValor(String s){try{s=s.trim().replace("R$","").replace(" ","");
+   if(s.contains(","))s=s.replace(".","").replace(",",".");
+   return new BigDecimal(s);}catch(Exception e){return null;}}
 }
