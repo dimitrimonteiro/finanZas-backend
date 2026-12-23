@@ -15,7 +15,7 @@ primary_region = "gru"
 
 [env]
   PORT = "8080"
-  JAVA_TOOL_OPTIONS = "-XX:MaxRAMPercentage=75.0"
+  JAVA_TOOL_OPTIONS = "-Xms128m -Xmx256m -XX:MaxMetaspaceSize=96m -XX:ReservedCodeCacheSize=32m -XX:MaxDirectMemorySize=64m -Xss512k -XX:+UseSerialGC -XX:CICompilerCount=2"
 
 [http_service]
   internal_port = 8080
