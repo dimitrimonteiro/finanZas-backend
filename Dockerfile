@@ -16,4 +16,4 @@ COPY --from=build --chown=app:app /app/target/finanzas-0.0.1-SNAPSHOT.jar app.ja
 
 USER app
 EXPOSE 8080
-ENTRYPOINT ["java", "-Xms128m", "-Xmx256m", "-XX:MaxMetaspaceSize=96m", "-XX:ReservedCodeCacheSize=32m", "-XX:MaxDirectMemorySize=64m", "-Xss512k", "-XX:+UseSerialGC", "-XX:CICompilerCount=2", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-Xms64m" , "-Xmx192m" , "-XX:MaxMetaspaceSize=64m" , "-XX:ReservedCodeCacheSize=24m" , "-XX:MaxDirectMemorySize=32m" , "-Xss384k" , "-XX:+UseSerialGC" , "-XX:CICompilerCount=2" , "-XX:+ExitOnOutOfMemoryError", "-jar", "app.jar"]

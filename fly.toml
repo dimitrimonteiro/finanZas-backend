@@ -15,7 +15,7 @@ primary_region = "gru"
 
 [env]
   PORT = "8080"
-  JAVA_TOOL_OPTIONS = "-Xms128m -Xmx256m -XX:MaxMetaspaceSize=96m -XX:ReservedCodeCacheSize=32m -XX:MaxDirectMemorySize=64m -Xss512k -XX:+UseSerialGC -XX:CICompilerCount=2"
+  JAVA_TOOL_OPTIONS = "-Xms64m -Xmx192m -XX:MaxMetaspaceSize=64m -XX:ReservedCodeCacheSize=24m -XX:MaxDirectMemorySize=32m -Xss384k -XX:+UseSerialGC -XX:CICompilerCount=2 -XX:+ExitOnOutOfMemoryError"
 
 [http_service]
   internal_port = 8080
@@ -25,7 +25,7 @@ primary_region = "gru"
   min_machines_running = 1
 
   [[http_service.checks]]
-    grace_period = "60s"
+    grace_period = "90s"
     interval = "30s"
     method = "GET"
     path = "/health"
