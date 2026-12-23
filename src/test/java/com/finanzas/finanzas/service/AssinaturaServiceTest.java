@@ -35,10 +35,11 @@ class AssinaturaServiceTest {
     private static final Clock CLOCK = Clock.fixed(AGORA, ZoneOffset.UTC);
 
     private final AssinaturaRepository repository = mock(AssinaturaRepository.class);
+    private final MercadoPagoClient mercadoPagoClient = mock(MercadoPagoClient.class);
 
     private AssinaturaService service(boolean enforcement, String allowlist,
                                       String token, String secret) {
-        return new AssinaturaService(repository, CLOCK, enforcement, allowlist, token, secret);
+        return new AssinaturaService(repository, CLOCK, mercadoPagoClient, enforcement, allowlist, token, secret);
     }
 
     private Assinatura assinatura(StatusAssinatura status, Instant fimPeriodo) {
@@ -109,12 +110,42 @@ class AssinaturaServiceTest {
     }
 
     @Test
-    void checkoutComTokenAindaNaoCobra() {
+    void checkoutComTokenCriaPreapprovalPendenteERetornaInitPoint() throws Exception {
+        when(mercadoPagoClient.criarPreapproval("user-1", "a@b.com", PeriodoAssinatura.ANUAL))
+                .thenReturn(new ObjectMapper().readTree(
+                        "{\"id\":\"pre-9\",\"status\":\"pending\","
+                                + "\"init_point\":\"https://www.mercadopago.com.br/subscriptions/checkout?preapproval_id=pre-9\"}"));
+        when(repository.findByUserId("user-1")).thenReturn(Optional.empty());
         var r = service(false, "", "token-configurado", "")
-                .checkout("user-1", "a@b.com", PeriodoAssinatura.MENSAL);
-        assertEquals(HttpStatus.NOT_IMPLEMENTED, r.status());
-        assertEquals(false, r.corpo().get("disponivel"));
-        verify(repository, never()).save(any());
+                .checkout("user-1", "a@b.com", PeriodoAssinatura.ANUAL);
+        assertEquals(HttpStatus.OK, r.status());
+        assertEquals(true, r.corpo().get("disponivel"));
+        assertEquals(new BigDecimal("79.90"), r.corpo().get("valor"));
+        assertTrue(String.valueOf(r.corpo().get("checkoutUrl")).contains("pre-9"));
+        var captor = org.mockito.ArgumentCaptor.forClass(Assinatura.class);
+        verify(repository).save(captor.capture());
+        assertEquals(StatusAssinatura.PENDENTE, captor.getValue().getStatus());
+        assertEquals(PeriodoAssinatura.ANUAL, captor.getValue().getPeriodo());
+        assertEquals("pre-9", captor.getValue().getProvedorAssinaturaId());
+    }
+
+    @Test
+    void webhookSemStatusBuscaPreapprovalNoMercadoPagoEAtiva() throws Exception {
+        String secret = "segredo-webhook";
+        String assinatura = assinar(secret, "pre-2", "req-2", "1700000000");
+        var payload = new ObjectMapper().readTree(
+                "{\"type\":\"subscription_preapproval\",\"data\":{\"id\":\"pre-2\"}}");
+        when(mercadoPagoClient.buscarPreapproval("pre-2")).thenReturn(new ObjectMapper().readTree(
+                "{\"id\":\"pre-2\",\"status\":\"authorized\",\"external_reference\":\"user-1\","
+                        + "\"payer_email\":\"a@b.com\",\"auto_recurring\":{\"frequency\":12,\"frequency_type\":\"months\"}}"));
+        when(repository.findByProvedorAssinaturaId("pre-2")).thenReturn(Optional.empty());
+        when(repository.findByUserId("user-1")).thenReturn(Optional.empty());
+        var r = service(true, "", "token-configurado", secret).webhook(assinatura, "req-2", payload);
+        assertEquals(true, r.get("processado"));
+        var captor = org.mockito.ArgumentCaptor.forClass(Assinatura.class);
+        verify(repository).save(captor.capture());
+        assertEquals(StatusAssinatura.ATIVA, captor.getValue().getStatus());
+        assertEquals(PeriodoAssinatura.ANUAL, captor.getValue().getPeriodo());
     }
 
     @Test

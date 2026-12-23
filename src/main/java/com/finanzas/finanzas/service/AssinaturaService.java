@@ -33,13 +33,11 @@ import org.springframework.web.server.ResponseStatusException;
  * (comma-separated e-mails and/or Firebase UIDs) still always has Pro,
  * so the owner is never locked out of their own product.
  *
- * <p>Checkout is a placeholder until a Mercado Pago account exists:
+ * <p>Checkout creates a pending Mercado Pago preapproval:
  * without {@code MERCADOPAGO_ACCESS_TOKEN} it returns "indisponível".
- * With a token it still does not charge — creating the preapproval
- * (POST https://api.mercadopago.com/preapproval with reason, external_reference=userId,
- * payer_email, back_url and auto_recurring {frequency, frequency_type,
- * transaction_amount, currency_id=BRL}) is the remaining integration step,
- * to be done and tested against a real/sandbox account. Nothing here
+ * With MP_ACCESS_TOKEN it POSTs /preapproval (status=pending,
+ * external_reference=userId, payer_email, back_url, auto_recurring
+ * frequency=1|12 months, BRL 9.90|79.90) and returns init_point. Nothing here
  * grants Pro on the client's word: only a signature-validated webhook
  * activates a subscription.
  */
@@ -55,10 +53,12 @@ public class AssinaturaService {
     private final Set<String> allowlist;
     private final String mercadoPagoAccessToken;
     private final String mercadoPagoWebhookSecret;
+    private final MercadoPagoClient mercadoPagoClient;
 
     public AssinaturaService(
             AssinaturaRepository repository,
             Clock clock,
+            MercadoPagoClient mercadoPagoClient,
             @Value("${app.billing.enforcement:false}") boolean enforcement,
             @Value("${app.billing.pro-allowlist:}") String proAllowlist,
             @Value("${app.mercadopago.access-token:}") String mercadoPagoAccessToken,
@@ -72,6 +72,7 @@ public class AssinaturaService {
                 .collect(Collectors.toUnmodifiableSet());
         this.mercadoPagoAccessToken = mercadoPagoAccessToken;
         this.mercadoPagoWebhookSecret = mercadoPagoWebhookSecret;
+        this.mercadoPagoClient = mercadoPagoClient;
     }
 
     public AssinaturaResponse obter(String userId, String email) {
@@ -120,6 +121,7 @@ public class AssinaturaService {
      * frontend can render as-is ({@code disponivel}, {@code mensagem},
      * price) plus the HTTP status to use.
      */
+    @Transactional
     public CheckoutResultado checkout(String userId, String email, PeriodoAssinatura periodo) {
         Map<String, Object> corpo = new LinkedHashMap<>();
         corpo.put("provedor", PROVEDOR);
@@ -135,15 +137,37 @@ public class AssinaturaService {
                             + "No lançamento, o Pro está liberado para todos.");
             return new CheckoutResultado(HttpStatus.SERVICE_UNAVAILABLE, corpo);
         }
-        // Token present but preapproval creation is not wired yet (needs a
-        // real Mercado Pago account + sandbox test). Refuse rather than
-        // fake a checkout URL or grant Pro without payment.
-        log.warn("Checkout solicitado com token configurado, mas a criação de "
-                + "preapproval do Mercado Pago ainda não foi implementada.");
-        corpo.put("disponivel", false);
-        corpo.put("mensagem",
-                "Assinatura Pro ainda indisponível: integração de pagamento em configuração.");
-        return new CheckoutResultado(HttpStatus.NOT_IMPLEMENTED, corpo);
+        if (email == null || email.isBlank()) {
+            corpo.put("disponivel", false);
+            corpo.put("mensagem", "É preciso um e-mail na conta para assinar.");
+            return new CheckoutResultado(HttpStatus.BAD_REQUEST, corpo);
+        }
+        JsonNode preapproval = mercadoPagoClient.criarPreapproval(userId, email, periodo);
+        String preapprovalId = primeiroTexto(preapproval, "id");
+        String initPoint = primeiroTexto(preapproval, "init_point");
+        if (preapprovalId == null || initPoint == null || initPoint.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "Mercado Pago não retornou o link de assinatura.");
+        }
+        Instant agora = clock.instant();
+        Assinatura assinatura = repository.findByUserId(userId).orElseGet(Assinatura::new);
+        if (assinatura.getCriadoEm() == null) assinatura.setCriadoEm(agora);
+        assinatura.setUserId(userId);
+        assinatura.setEmail(email);
+        assinatura.setPlano(Plano.PRO);
+        assinatura.setPeriodo(periodo);
+        assinatura.setStatus(StatusAssinatura.PENDENTE);
+        assinatura.setProvedor(PROVEDOR);
+        assinatura.setProvedorAssinaturaId(preapprovalId);
+        assinatura.setCanceladaEm(null);
+        assinatura.setAtualizadoEm(agora);
+        repository.save(assinatura);
+        corpo.put("disponivel", true);
+        corpo.put("checkoutUrl", initPoint);
+        corpo.put("init_point", initPoint);
+        corpo.put("preapprovalId", preapprovalId);
+        corpo.put("mensagem", "Redirecionando para o Mercado Pago para autorizar a assinatura.");
+        return new CheckoutResultado(HttpStatus.OK, corpo);
     }
 
     public record CheckoutResultado(HttpStatus status, Map<String, Object> corpo) {}
@@ -161,6 +185,11 @@ public class AssinaturaService {
         if (assinatura != null
                 && (assinatura.getStatus() == StatusAssinatura.ATIVA
                         || assinatura.getStatus() == StatusAssinatura.PENDENTE)) {
+            if (mercadoPagoAccessToken != null && !mercadoPagoAccessToken.isBlank()
+                    && assinatura.getProvedorAssinaturaId() != null
+                    && !assinatura.getProvedorAssinaturaId().isBlank()) {
+                mercadoPagoClient.cancelarPreapproval(assinatura.getProvedorAssinaturaId());
+            }
             Instant agora = clock.instant();
             assinatura.setStatus(StatusAssinatura.CANCELADA);
             assinatura.setCanceladaEm(agora);
@@ -195,6 +224,16 @@ public class AssinaturaService {
         if (statusProvedor == null) statusProvedor = texto(payload, "data", "status");
         String externalReference = primeiroTexto(payload, "external_reference");
         if (externalReference == null) externalReference = texto(payload, "data", "external_reference");
+        JsonNode remoto = null;
+        if ((statusProvedor == null || externalReference == null)
+                && dataId != null && !dataId.isBlank()
+                && mercadoPagoAccessToken != null && !mercadoPagoAccessToken.isBlank()) {
+            remoto = mercadoPagoClient.buscarPreapproval(dataId);
+            if (statusProvedor == null) statusProvedor = primeiroTexto(remoto, "status");
+            if (externalReference == null) {
+                externalReference = primeiroTexto(remoto, "external_reference");
+            }
+        }
 
         Assinatura assinatura = repository.findByProvedorAssinaturaId(dataId).orElse(null);
         if (assinatura == null && externalReference != null && !externalReference.isBlank()) {
@@ -210,6 +249,13 @@ public class AssinaturaService {
         if (assinatura.getCriadoEm() == null) assinatura.setCriadoEm(agora);
         assinatura.setProvedor(PROVEDOR);
         assinatura.setProvedorAssinaturaId(dataId);
+        if (remoto != null) {
+            int frequencia = remoto.path("auto_recurring").path("frequency").asInt(0);
+            if (frequencia == 12) assinatura.setPeriodo(PeriodoAssinatura.ANUAL);
+            else if (frequencia == 1) assinatura.setPeriodo(PeriodoAssinatura.MENSAL);
+            String payerEmail = primeiroTexto(remoto, "payer_email");
+            if (payerEmail != null) assinatura.setEmail(payerEmail);
+        }
         assinatura.setPlano(Plano.PRO);
         assinatura.setAtualizadoEm(agora);
         switch (statusProvedor.toLowerCase(Locale.ROOT)) {
