@@ -1,8 +1,7 @@
 # Fly.io — FinanZas backend
-# Always-on single machine in São Paulo (gru), sized to fit the free
-# monthly credit: shared-cpu-1x with 512 MB RAM (JVM tested healthy,
-# Spring started in 17.7s). Live machine is still in iad until moved
-# with flyctl; primary_region records the intended region.
+# Always-on single machine in São Paulo (gru): shared-cpu-1x with 1 GB RAM.
+# Live machine is still in iad until moved with flyctl; primary_region
+# records the intended region.
 # Secrets are set with `fly secrets set` (never committed):
 #   DATABASE_URL, DATABASE_USERNAME, DATABASE_PASSWORD,
 #   FIREBASE_PROJECT_ID, CORS_ALLOWED_ORIGINS, BOT_API_KEY
@@ -15,7 +14,7 @@ primary_region = "gru"
 
 [env]
   PORT = "8080"
-  JAVA_TOOL_OPTIONS = "-Xms64m -Xmx192m -XX:MaxMetaspaceSize=64m -XX:ReservedCodeCacheSize=24m -XX:MaxDirectMemorySize=32m -Xss384k -XX:+UseSerialGC -XX:CICompilerCount=2 -XX:+ExitOnOutOfMemoryError"
+  JAVA_TOOL_OPTIONS = "-Xms128m -Xmx512m -XX:MaxMetaspaceSize=192m -XX:ReservedCodeCacheSize=64m -XX:MaxDirectMemorySize=64m -Xss512k -XX:+UseSerialGC -XX:CICompilerCount=2 -XX:+ExitOnOutOfMemoryError -XX:TieredStopAtLevel=1"
 
 [http_service]
   internal_port = 8080
@@ -34,4 +33,4 @@ primary_region = "gru"
 [[vm]]
   cpu_kind = "shared"
   cpus = 1
-  memory_mb = 512
+  memory_mb = 1024
