@@ -49,6 +49,9 @@ public class Assinatura {
     /** End of the paid period; access is kept until here even after cancelling. */
     private Instant fimPeriodoAtual;
     private Instant canceladaEm;
+    /** Pro gratuito para sempre (usuário anterior ao lançamento de 01/01/2027). */
+    @Column(nullable = false)
+    private boolean vitalicio = false;
     private Instant criadoEm;
     private Instant atualizadoEm;
 
@@ -73,6 +76,8 @@ public class Assinatura {
     public void setFimPeriodoAtual(Instant fim) { this.fimPeriodoAtual = fim; }
     public Instant getCanceladaEm() { return canceladaEm; }
     public void setCanceladaEm(Instant canceladaEm) { this.canceladaEm = canceladaEm; }
+    public boolean isVitalicio() { return vitalicio; }
+    public void setVitalicio(boolean vitalicio) { this.vitalicio = vitalicio; }
     public Instant getCriadoEm() { return criadoEm; }
     public void setCriadoEm(Instant criadoEm) { this.criadoEm = criadoEm; }
     public Instant getAtualizadoEm() { return atualizadoEm; }

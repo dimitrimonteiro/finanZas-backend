@@ -39,8 +39,16 @@ class AssinaturaServiceTest {
 
     private AssinaturaService service(boolean enforcement, String allowlist,
                                       String token, String secret) {
-        return new AssinaturaService(repository, CLOCK, mercadoPagoClient, enforcement, allowlist, token, secret);
+        return service(CLOCK, enforcement, allowlist, token, secret);
     }
+
+    private AssinaturaService service(Clock clock, boolean enforcement, String allowlist,
+                                      String token, String secret) {
+        return new AssinaturaService(repository, clock, mercadoPagoClient, enforcement, allowlist, token, secret);
+    }
+
+    private static final Clock POS_LANCAMENTO =
+            Clock.fixed(Instant.parse("2027-01-02T12:00:00Z"), ZoneOffset.UTC);
 
     private Assinatura assinatura(StatusAssinatura status, Instant fimPeriodo) {
         Assinatura a = new Assinatura();
@@ -53,13 +61,17 @@ class AssinaturaServiceTest {
     }
 
     @Test
-    void semAssinaturaEhGratisMasProLiberadoNoLancamento() {
+    void semAssinaturaAntesDoLancamentoGanhaProVitalicio() {
         when(repository.findByUserId("user-1")).thenReturn(Optional.empty());
-        var r = service(false, "", "", "").obter("user-1", "a@b.com");
-        assertEquals(Plano.GRATIS, r.plano());
+        when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        var r = service(true, "", "", "").obter("user-1", "a@b.com");
+        assertEquals(Plano.PRO, r.plano());
+        assertTrue(r.vitalicio());
+        assertEquals(null, r.periodo());
+        assertEquals(null, r.fimPeriodoAtual());
         assertEquals(Plano.PRO, r.planoEfetivo());
         assertTrue(r.proLiberado());
-        assertFalse(r.billingEnforcement());
+        assertTrue(r.billingEnforcement());
         assertFalse(r.checkoutDisponivel());
         assertEquals(new BigDecimal("9.90"), r.valorMensal());
         assertEquals(new BigDecimal("79.90"), r.valorAnual());
@@ -68,7 +80,7 @@ class AssinaturaServiceTest {
     @Test
     void enforcementLigadoBloqueiaQuemNaoPagaENaoEstaNaAllowlist() {
         when(repository.findByUserId("user-1")).thenReturn(Optional.empty());
-        var s = service(true, "dono@finanzas.com.br", "", "");
+        var s = service(POS_LANCAMENTO, true, "dono@finanzas.com.br", "", "");
         assertFalse(s.temAcessoPro("user-1", "outro@b.com"));
         assertThrows(ResponseStatusException.class, () -> s.exigirPro("user-1", "outro@b.com"));
         var erro = assertThrows(ResponseStatusException.class,
@@ -86,13 +98,13 @@ class AssinaturaServiceTest {
 
     @Test
     void assinaturaAtivaLiberaECanceladaValeAteFimDoPeriodo() {
-        var s = service(true, "", "", "");
+        var s = service(POS_LANCAMENTO, true, "", "", "");
         when(repository.findByUserId("user-1"))
-                .thenReturn(Optional.of(assinatura(StatusAssinatura.ATIVA, AGORA.plusSeconds(86400))));
+                .thenReturn(Optional.of(assinatura(StatusAssinatura.ATIVA, Instant.parse("2027-02-01T00:00:00Z"))));
         assertTrue(s.temAcessoPro("user-1", null));
 
         when(repository.findByUserId("user-1"))
-                .thenReturn(Optional.of(assinatura(StatusAssinatura.CANCELADA, AGORA.plusSeconds(86400))));
+                .thenReturn(Optional.of(assinatura(StatusAssinatura.CANCELADA, Instant.parse("2027-02-01T00:00:00Z"))));
         assertTrue(s.temAcessoPro("user-1", null));
 
         when(repository.findByUserId("user-1"))
@@ -100,13 +112,13 @@ class AssinaturaServiceTest {
         assertFalse(s.temAcessoPro("user-1", null));
 
         when(repository.findByUserId("user-1"))
-                .thenReturn(Optional.of(assinatura(StatusAssinatura.PENDENTE, AGORA.plusSeconds(86400))));
+                .thenReturn(Optional.of(assinatura(StatusAssinatura.PENDENTE, Instant.parse("2027-02-01T00:00:00Z"))));
         assertFalse(s.temAcessoPro("user-1", null));
     }
 
     @Test
     void checkoutSemTokenRetornaIndisponivelSemCobrar() {
-        var r = service(false, "", "", "").checkout("user-1", "a@b.com", PeriodoAssinatura.ANUAL);
+        var r = service(POS_LANCAMENTO, false, "", "", "").checkout("user-1", "a@b.com", PeriodoAssinatura.ANUAL);
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, r.status());
         assertEquals(false, r.corpo().get("disponivel"));
         assertEquals(new BigDecimal("79.90"), r.corpo().get("valor"));
@@ -120,7 +132,7 @@ class AssinaturaServiceTest {
                         "{\"id\":\"pre-9\",\"status\":\"pending\","
                                 + "\"init_point\":\"https://www.mercadopago.com.br/subscriptions/checkout?preapproval_id=pre-9\"}"));
         when(repository.findByUserId("user-1")).thenReturn(Optional.empty());
-        var r = service(false, "", "token-configurado", "")
+        var r = service(POS_LANCAMENTO, false, "", "token-configurado", "")
                 .checkout("user-1", "a@b.com", PeriodoAssinatura.ANUAL);
         assertEquals(HttpStatus.OK, r.status());
         assertEquals(true, r.corpo().get("disponivel"));
@@ -154,12 +166,12 @@ class AssinaturaServiceTest {
 
     @Test
     void cancelarMantemAcessoAteFimDoPeriodoEEhIdempotente() {
-        Assinatura a = assinatura(StatusAssinatura.ATIVA, AGORA.plusSeconds(86400));
+        Assinatura a = assinatura(StatusAssinatura.ATIVA, Instant.parse("2027-02-01T00:00:00Z"));
         when(repository.findByUserId("user-1")).thenReturn(Optional.of(a));
         var s = service(true, "", "", "");
         var r = s.cancelar("user-1", null);
         assertEquals(StatusAssinatura.CANCELADA, r.status());
-        assertEquals(AGORA, r.canceladaEm());
+        assertEquals(Instant.parse("2027-01-02T12:00:00Z"), r.canceladaEm());
         assertTrue(r.proLiberado());
         verify(repository).save(a);
 
@@ -220,6 +232,44 @@ class AssinaturaServiceTest {
         assertEquals(true, r.get("recebido"));
         assertEquals(false, r.get("processado"));
         verify(repository, never()).save(any());
+    }
+
+    @Test
+    void usuarioAntigoQueVoltaDepoisDoLancamentoGanhaVitalicio() {
+        when(repository.findByUserId("user-1")).thenReturn(Optional.empty());
+        when(repository.temRegistroAnteriorAoLancamento(any(), any(), any())).thenReturn(true);
+        when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        var s = service(POS_LANCAMENTO, true, "", "token", "");
+        assertTrue(s.temAcessoPro("user-1", "a@b.com"));
+        var captor = org.mockito.ArgumentCaptor.forClass(Assinatura.class);
+        verify(repository).save(captor.capture());
+        assertTrue(captor.getValue().isVitalicio());
+    }
+
+    @Test
+    void usuarioNovoDepoisDoLancamentoNaoGanhaVitalicio() {
+        when(repository.findByUserId("novo")).thenReturn(Optional.empty());
+        when(repository.temRegistroAnteriorAoLancamento(any(), any(), any())).thenReturn(false);
+        var r = service(POS_LANCAMENTO, true, "", "token", "").obter("novo", "n@b.com");
+        assertEquals(Plano.GRATIS, r.planoEfetivo());
+        assertFalse(r.vitalicio());
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void vitalicioNaoCobraNemCancela() {
+        Assinatura a = assinatura(StatusAssinatura.ATIVA, null);
+        a.setVitalicio(true);
+        when(repository.findByUserId("user-1")).thenReturn(Optional.of(a));
+        var s = service(POS_LANCAMENTO, true, "", "token", "");
+        var checkout = s.checkout("user-1", "a@b.com", PeriodoAssinatura.MENSAL);
+        assertEquals(true, checkout.corpo().get("vitalicio"));
+        verify(mercadoPagoClient, never()).criarPreapproval(any(), any(), any());
+        var r = s.cancelar("user-1", "a@b.com");
+        assertTrue(r.vitalicio());
+        assertTrue(r.proLiberado());
+        assertEquals(StatusAssinatura.ATIVA, r.status());
+        verify(mercadoPagoClient, never()).cancelarPreapproval(any());
     }
 
     private static String assinar(String secret, String dataId, String requestId, String ts)

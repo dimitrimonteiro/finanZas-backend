@@ -9,6 +9,7 @@ import com.finanzas.finanzas.model.StatusAssinatura;
 import com.finanzas.finanzas.repository.AssinaturaRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -46,6 +47,10 @@ public class AssinaturaService {
 
     private static final Logger log = LoggerFactory.getLogger(AssinaturaService.class);
     static final String PROVEDOR = "MERCADO_PAGO";
+    static final String PROVEDOR_VITALICIO = "VITALICIO_PRE_LANCAMENTO";
+    /** Lançamento: 01/01/2027 00:00 America/Sao_Paulo (UTC-3). Quem já tinha
+     *  acesso antes disso ganha Pro vitalício gratuito, para sempre. */
+    static final Instant CORTE_VITALICIO = Instant.parse("2027-01-01T03:00:00Z");
 
     private final AssinaturaRepository repository;
     private final Clock clock;
@@ -75,9 +80,61 @@ public class AssinaturaService {
         this.mercadoPagoClient = mercadoPagoClient;
     }
 
+    @Transactional
     public AssinaturaResponse obter(String userId, String email) {
+        return resposta(userId, email, garantirVitalicio(userId, email));
+    }
+
+    /**
+     * Concede (uma única vez, persistido) o Pro vitalício a quem já tinha
+     * acesso antes do lançamento: acessou antes do corte ou tem registro
+     * próprio anterior a ele. Contas novas pós-lançamento não recebem.
+     */
+    @Transactional
+    public Assinatura garantirVitalicio(String userId, String email) {
         Assinatura assinatura = repository.findByUserId(userId).orElse(null);
-        return resposta(userId, email, assinatura);
+        if (assinatura != null && assinatura.isVitalicio()) return assinatura;
+        Instant agora = clock.instant();
+        boolean elegivel = agora.isBefore(CORTE_VITALICIO)
+                || repository.temRegistroAnteriorAoLancamento(
+                        userId, LocalDateTime.ofInstant(CORTE_VITALICIO, ZoneOffset.UTC),
+                        CORTE_VITALICIO);
+        if (!elegivel) return assinatura;
+        if (assinatura == null) {
+            assinatura = new Assinatura();
+            assinatura.setUserId(userId);
+            assinatura.setCriadoEm(agora);
+        }
+        // Se já pagava no pré-lançamento, para a cobrança recorrente:
+        // vitalício é gratuito para sempre.
+        cancelarNoProvedorSeAtiva(assinatura);
+        if (assinatura.getEmail() == null) assinatura.setEmail(email);
+        assinatura.setPlano(Plano.PRO);
+        assinatura.setPeriodo(null);
+        assinatura.setStatus(StatusAssinatura.ATIVA);
+        assinatura.setVitalicio(true);
+        assinatura.setProvedor(PROVEDOR_VITALICIO);
+        assinatura.setProvedorAssinaturaId(null);
+        if (assinatura.getInicio() == null) assinatura.setInicio(agora);
+        assinatura.setFimPeriodoAtual(null);
+        assinatura.setCanceladaEm(null);
+        assinatura.setAtualizadoEm(agora);
+        return repository.save(assinatura);
+    }
+
+    private void cancelarNoProvedorSeAtiva(Assinatura assinatura) {
+        boolean ativa = assinatura.getStatus() == StatusAssinatura.ATIVA
+                || assinatura.getStatus() == StatusAssinatura.PENDENTE;
+        if (ativa && assinatura.getProvedorAssinaturaId() != null
+                && !assinatura.getProvedorAssinaturaId().isBlank()
+                && mercadoPagoAccessToken != null && !mercadoPagoAccessToken.isBlank()) {
+            try {
+                mercadoPagoClient.cancelarPreapproval(assinatura.getProvedorAssinaturaId());
+            } catch (RuntimeException e) {
+                log.warn("Falha ao cancelar preapproval ao conceder vitalício userId={}",
+                        assinatura.getUserId(), e);
+            }
+        }
     }
 
     /**
@@ -85,12 +142,13 @@ public class AssinaturaService {
      * nothing existing is gated yet, and with enforcement off (launch
      * default) or an allowlisted user this always passes.
      */
+    @Transactional
     public boolean temAcessoPro(String userId, String email) {
+        Assinatura assinatura = garantirVitalicio(userId, email);
+        if (assinatura != null && assinatura.isVitalicio()) return true;
         if (!enforcement) return true;
         if (naAllowlist(userId, email)) return true;
-        return repository.findByUserId(userId)
-                .map(this::vigente)
-                .orElse(false);
+        return assinatura != null && vigente(assinatura);
     }
 
     public void exigirPro(String userId, String email) {
@@ -115,6 +173,7 @@ public class AssinaturaService {
 
     /** Active, or cancelled but still inside the paid period. */
     private boolean vigente(Assinatura a) {
+        if (a.isVitalicio()) return a.getPlano() == Plano.PRO;
         if (a.getPlano() != Plano.PRO) return false;
         Instant agora = clock.instant();
         boolean dentroDoPeriodo =
@@ -131,6 +190,14 @@ public class AssinaturaService {
      */
     @Transactional
     public CheckoutResultado checkout(String userId, String email, PeriodoAssinatura periodo) {
+        Assinatura existente = garantirVitalicio(userId, email);
+        if (existente != null && existente.isVitalicio()) {
+            return new CheckoutResultado(HttpStatus.OK, Map.of(
+                    "disponivel", false,
+                    "vitalicio", true,
+                    "checkoutUrl", "",
+                    "mensagem", "Você já é Pro vitalício: gratuito para sempre, sem cobrança."));
+        }
         Map<String, Object> corpo = new LinkedHashMap<>();
         corpo.put("provedor", PROVEDOR);
         corpo.put("periodo", periodo.name());
@@ -189,7 +256,11 @@ public class AssinaturaService {
      */
     @Transactional
     public AssinaturaResponse cancelar(String userId, String email) {
-        Assinatura assinatura = repository.findByUserId(userId).orElse(null);
+        Assinatura assinatura = garantirVitalicio(userId, email);
+        if (assinatura != null && assinatura.isVitalicio()) {
+            // Vitalício não cancela nem cobra: é para sempre.
+            return resposta(userId, email, assinatura);
+        }
         if (assinatura != null
                 && (assinatura.getStatus() == StatusAssinatura.ATIVA
                         || assinatura.getStatus() == StatusAssinatura.PENDENTE)) {
@@ -268,6 +339,10 @@ public class AssinaturaService {
             assinatura = repository.findByUserId(externalReference).orElseGet(Assinatura::new);
             assinatura.setUserId(externalReference);
         }
+        if (assinatura != null && assinatura.isVitalicio()) {
+            // Webhook de cobrança antiga nunca rebaixa um vitalício.
+            return Map.of("recebido", true, "processado", false, "vitalicio", true);
+        }
         if (assinatura == null || statusProvedor == null) {
             log.info("Webhook Mercado Pago recebido sem assinatura/status aplicável (data.id={})", dataId);
             return Map.of("recebido", true, "processado", false);
@@ -310,21 +385,24 @@ public class AssinaturaService {
     }
 
     private AssinaturaResponse resposta(String userId, String email, Assinatura a) {
-        boolean liberado = temAcessoPro(userId, email);
+        boolean vitalicio = a != null && a.isVitalicio();
+        boolean liberado = vitalicio || !enforcement || naAllowlist(userId, email)
+                || (a != null && vigente(a));
         return new AssinaturaResponse(
                 a != null ? a.getPlano() : Plano.GRATIS,
                 liberado ? Plano.PRO : Plano.GRATIS,
                 a != null ? a.getStatus() : null,
-                a != null ? a.getPeriodo() : null,
+                vitalicio ? null : (a != null ? a.getPeriodo() : null),
                 liberado,
+                vitalicio,
                 enforcement,
                 mercadoPagoAccessToken != null && !mercadoPagoAccessToken.isBlank(),
                 "BRL",
                 PeriodoAssinatura.MENSAL.valor(),
                 PeriodoAssinatura.ANUAL.valor(),
                 a != null ? a.getInicio() : null,
-                a != null ? a.getFimPeriodoAtual() : null,
-                a != null ? a.getCanceladaEm() : null);
+                vitalicio ? null : (a != null ? a.getFimPeriodoAtual() : null),
+                vitalicio ? null : (a != null ? a.getCanceladaEm() : null));
     }
 
     private static String texto(JsonNode payload, String pai, String campo) {

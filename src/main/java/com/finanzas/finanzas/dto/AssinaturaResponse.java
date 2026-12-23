@@ -19,6 +19,7 @@ public record AssinaturaResponse(
         StatusAssinatura status,
         PeriodoAssinatura periodo,
         boolean proLiberado,
+        boolean vitalicio,
         boolean billingEnforcement,
         boolean checkoutDisponivel,
         String moeda,
