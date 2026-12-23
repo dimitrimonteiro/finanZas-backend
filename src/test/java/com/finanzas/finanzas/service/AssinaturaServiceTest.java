@@ -168,7 +168,7 @@ class AssinaturaServiceTest {
     void cancelarMantemAcessoAteFimDoPeriodoEEhIdempotente() {
         Assinatura a = assinatura(StatusAssinatura.ATIVA, Instant.parse("2027-02-01T00:00:00Z"));
         when(repository.findByUserId("user-1")).thenReturn(Optional.of(a));
-        var s = service(true, "", "", "");
+        var s = service(POS_LANCAMENTO, true, "", "", "");
         var r = s.cancelar("user-1", null);
         assertEquals(StatusAssinatura.CANCELADA, r.status());
         assertEquals(Instant.parse("2027-01-02T12:00:00Z"), r.canceladaEm());
