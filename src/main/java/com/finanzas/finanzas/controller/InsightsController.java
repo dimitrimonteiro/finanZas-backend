@@ -2,7 +2,10 @@ package com.finanzas.finanzas.controller;
 
 import com.finanzas.finanzas.dto.InsightsResponse;
 import com.finanzas.finanzas.dto.ProjecaoResponse;
+import com.finanzas.finanzas.dto.RelatorioMensalResponse;
 import com.finanzas.finanzas.repository.RecorrenteTransacaoRepository;
+import com.finanzas.finanzas.repository.MetaFinanceiraRepository;
+import com.finanzas.finanzas.repository.CartaoRepository;
 import com.finanzas.finanzas.service.ProjecaoCalculator;
 import com.finanzas.finanzas.model.Entrada;
 import com.finanzas.finanzas.model.Saida;
@@ -46,6 +49,8 @@ public class InsightsController {
     private final SaidaRepository saidaRepository;
     private final OrcamentoRepository orcamentoRepository;
     private final RecorrenteTransacaoRepository recorrenteRepository;
+    private final MetaFinanceiraRepository metaRepository;
+    private final CartaoRepository cartaoRepository;
     private final EspacoService espacos;
     private final AssinaturaService assinaturas;
     private final Clock clock;
@@ -54,6 +59,8 @@ public class InsightsController {
                               SaidaRepository saidaRepository,
                               OrcamentoRepository orcamentoRepository,
                               RecorrenteTransacaoRepository recorrenteRepository,
+                              MetaFinanceiraRepository metaRepository,
+                              CartaoRepository cartaoRepository,
                               EspacoService espacos,
                               AssinaturaService assinaturas,
                               Clock clock) {
@@ -61,6 +68,8 @@ public class InsightsController {
         this.saidaRepository = saidaRepository;
         this.orcamentoRepository = orcamentoRepository;
         this.recorrenteRepository = recorrenteRepository;
+        this.metaRepository = metaRepository;
+        this.cartaoRepository = cartaoRepository;
         this.espacos = espacos;
         this.assinaturas = assinaturas;
         this.clock = clock;
@@ -105,6 +114,36 @@ public class InsightsController {
             : recorrenteRepository.findByUserIdAndAtivaTrue(userId).stream()
             .map(r -> new ProjecaoCalculator.Recorrente(r.getTipoTransacao(), r.getValor(), r.getDiaVencimento())).toList();
         return ProjecaoCalculator.calcular(java.time.LocalDate.now(clock), meses, entradas, saidas, recorrentes);
+    }
+
+
+    @GetMapping("/relatorio-mensal")
+    public RelatorioMensalResponse relatorioMensal(@RequestParam(required = false) String mes,
+                                                   @RequestParam(required = false) String escopo,
+                                                   @RequestParam(required = false) Long espacoId) {
+        assinaturas.exigirPro(UsuarioAtual.uid(), UsuarioAtual.email(), "Relatório mensal em PDF");
+        String userId = UsuarioAtual.uid();
+        EspacoService.Consulta consulta = espacos.resolverConsulta(userId, escopo, espacoId);
+        YearMonth ym = parseMes(mes);
+        InsightsResponse resumo = resumo(mes, escopo, espacoId);
+        var saidasMes = saidaRepository.findNoEscopoEDataBetween(userId, consulta.incluiPessoal(), consulta.espacoIds(), ym.atDay(1), ym.atEndOfMonth());
+        var todasSaidas = saidaRepository.findNoEscopo(userId, consulta.incluiPessoal(), consulta.espacoIds());
+        java.time.LocalDate hoje = java.time.LocalDate.now(clock);
+        var metas = metaRepository.findNoEscopo(userId, consulta.incluiPessoal(), consulta.espacoIds()).stream().map(m -> {
+            java.math.BigDecimal objetivo = m.getValorObjetivo() == null ? java.math.BigDecimal.ZERO : m.getValorObjetivo();
+            java.math.BigDecimal atual = m.getValorAtual() == null ? java.math.BigDecimal.ZERO : m.getValorAtual();
+            java.math.BigDecimal pct = objetivo.signum() == 0 ? java.math.BigDecimal.ZERO : atual.multiply(java.math.BigDecimal.valueOf(100)).divide(objetivo, 2, java.math.RoundingMode.HALF_UP);
+            java.math.BigDecimal aportes = saidasMes.stream().filter(x -> m.getId().equals(x.getMetaId())).map(Saida::getValor).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+            return new RelatorioMensalResponse.Meta(m.getNomeMeta(), objetivo, atual, pct, aportes, m.getDataLimite());
+        }).toList();
+        var cartoes = !consulta.incluiPessoal() ? List.<RelatorioMensalResponse.CartaoResumo>of() : cartaoRepository.findByUserId(userId).stream().map(c -> {
+            var doCartao = todasSaidas.stream().filter(x -> c.getId().equals(x.getCartaoId())).toList();
+            java.math.BigDecimal fatura = doCartao.stream().filter(x -> YearMonth.from(x.getData()).equals(ym)).map(Saida::getValor).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+            var futuras = doCartao.stream().filter(x -> !x.getData().isBefore(hoje)).toList();
+            java.math.BigDecimal totalFuturas = futuras.stream().map(Saida::getValor).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+            return new RelatorioMensalResponse.CartaoResumo(c.getNome(), c.getLimite(), fatura, totalFuturas, futuras.size(), c.getLimite().subtract(totalFuturas), c.getDiaFechamento(), c.getDiaVencimento());
+        }).toList();
+        return new RelatorioMensalResponse(ym.toString(), resumo, metas, cartoes, projecao(3, escopo, espacoId));
     }
 
     private YearMonth parseMes(String mes) {
