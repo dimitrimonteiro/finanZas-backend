@@ -16,11 +16,16 @@ public class PreferenciaDashboard {
     @Column(nullable = false)
     private String userId;
     @Column(nullable = false, length = 8000)
-    private String layoutJson;
+    private String layoutJson = "";
+    // Conta casal ligada/desligada pelo usuário (solteiro esconde a UI
+    // compartilhada). Null em linhas antigas = ligado, o padrão histórico.
+    private Boolean casalAtivo;
     public PreferenciaDashboard() {}
     public Long getId() { return id; }
     public String getUserId() { return userId; }
     public void setUserId(String userId) { this.userId = userId; }
     public String getLayoutJson() { return layoutJson; }
     public void setLayoutJson(String layoutJson) { this.layoutJson = layoutJson; }
+    public boolean isCasalAtivo() { return casalAtivo == null || casalAtivo; }
+    public void setCasalAtivo(Boolean casalAtivo) { this.casalAtivo = casalAtivo; }
 }
